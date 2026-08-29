@@ -1,0 +1,511 @@
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+from sqlalchemy.orm import Session
+from sqlalchemy import or_, desc
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    generate_secure_otp,
+    normalize_phone,
+)
+from app.models.firm import Firm
+from app.models.user import User, UserRole
+from app.models.otp import UserOTP
+from app.models.audit import AuditLog
+from app.schemas.user import UserLogin, TokenData
+from app.schemas.auth import (
+    RegisterRequest,
+    PhoneLoginRequest,
+    OTPRequest,
+    OTPResponse,
+    OTPVerifyRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordReset,
+    RefreshTokenRequest,
+    AuthResponse,
+    AuditLogOut,
+)
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
+
+def log_security_event(
+    db: Session,
+    event_type: str,
+    description: str,
+    user_id: Optional[str] = None,
+    request: Optional[Request] = None,
+):
+    ip = request.client.host if request and request.client else None
+    ua = request.headers.get("user-agent") if request else None
+    audit = AuditLog(
+        user_id=user_id,
+        event_type=event_type,
+        description=description,
+        ip_address=ip,
+        user_agent=ua[:250] if ua else None,
+    )
+    db.add(audit)
+    db.commit()
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials or token expired",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = decode_token(token, expected_type="access")
+    if not payload:
+        raise credentials_exception
+
+    user_id: str = payload.get("sub")
+    if user_id is None:
+        raise credentials_exception
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        raise credentials_exception
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is deactivated. Contact Practice Administrator."
+        )
+    return user
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrative privileges required for this action."
+        )
+    return current_user
+
+# 0. Practice Self-Serve Onboarding / Registration
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def register_new_practice(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    email_clean = req.email.lower().strip()
+    existing_user = db.query(User).filter(User.email == email_clean).first()
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this email address is already registered. Please sign in instead."
+        )
+
+    # Create isolated Firm entity for this accountant
+    new_firm = Firm(
+        name=req.firm_name.strip(),
+        city=req.city.strip() if req.city else "Practice HQ",
+        phone=req.phone.strip() if req.phone else None,
+    )
+    db.add(new_firm)
+    db.flush()  # populate new_firm.id
+
+    # Create Practice Admin User
+    new_admin = User(
+        firm_id=new_firm.id,
+        email=email_clean,
+        hashed_password=get_password_hash(req.password),
+        full_name=req.full_name.strip(),
+        role=UserRole.ADMIN,
+        is_active=True,
+        phone=req.phone.strip() if req.phone else None,
+        city=req.city.strip() if req.city else None,
+        designation=req.designation.strip() if req.designation else "Principal Accountant & Practice Head",
+        bio=f"Principal Accountant & Practice Head at {new_firm.name}.",
+        avatar_url="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    )
+    db.add(new_admin)
+    db.commit()
+    db.refresh(new_admin)
+
+    # Issue JWT tokens for instant onboarding
+    access_token = create_access_token(subject=new_admin.id, role=new_admin.role.value)
+    refresh_token = create_refresh_token(subject=new_admin.id, role=new_admin.role.value)
+
+    log_security_event(
+        db, "PRACTICE_REGISTERED", f"New practice '{new_firm.name}' created by {new_admin.full_name} ({email_clean})", user_id=new_admin.id, request=request
+    )
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": new_admin,
+    }
+
+# 1. Email + Password Login (Argon2 Hashed Verification)
+@router.post("/login", response_model=AuthResponse)
+def login(login_data: UserLogin, request: Request, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == login_data.email.lower().strip()).first()
+    if not user or not verify_password(login_data.password, user.hashed_password):
+        log_security_event(
+            db, "LOGIN_FAILED", f"Failed password login attempt for email: {login_data.email}", request=request
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is inactive. Please contact Practice Administrator."
+        )
+
+    access_token = create_access_token(subject=user.id, role=user.role.value)
+    refresh_token = create_refresh_token(subject=user.id, role=user.role.value)
+
+    log_security_event(
+        db, "LOGIN_SUCCESS", f"User {user.full_name} logged in via Email/Password", user_id=user.id, request=request
+    )
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
+# 2. Phone Number + Password Login
+@router.post("/login-phone", response_model=AuthResponse)
+def login_with_phone(req: PhoneLoginRequest, request: Request, db: Session = Depends(get_db)):
+    norm_phone = normalize_phone(req.phone)
+    if not norm_phone:
+        raise HTTPException(status_code=400, detail="Invalid phone number format")
+
+    users = db.query(User).filter(User.phone.isnot(None)).all()
+    user = None
+    for u in users:
+        if u.phone and normalize_phone(u.phone) == norm_phone:
+            user = u
+            break
+
+    if not user or not verify_password(req.password, user.hashed_password):
+        log_security_event(
+            db, "PHONE_LOGIN_FAILED", f"Failed phone login attempt for number: {req.phone}", request=request
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid phone number or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is deactivated. Contact Practice Administrator."
+        )
+
+    access_token = create_access_token(subject=user.id, role=user.role.value)
+    refresh_token = create_refresh_token(subject=user.id, role=user.role.value)
+
+    log_security_event(
+        db, "PHONE_LOGIN_SUCCESS", f"User {user.full_name} logged in via Phone ({req.phone})", user_id=user.id, request=request
+    )
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
+# 3. Request 6-Digit OTP (Email or Phone)
+@router.post("/otp/request", response_model=OTPResponse)
+def request_otp(req: OTPRequest, request: Request, db: Session = Depends(get_db)):
+    identifier = req.identifier.strip()
+    user = None
+
+    # Check if identifier is email
+    if "@" in identifier:
+        user = db.query(User).filter(User.email == identifier.lower()).first()
+    else:
+        norm_phone = normalize_phone(identifier)
+        if norm_phone:
+            users = db.query(User).filter(User.phone.isnot(None)).all()
+            for u in users:
+                if u.phone and normalize_phone(u.phone) == norm_phone:
+                    user = u
+                    break
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="No active user account found matching this email or phone number."
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Account is deactivated. Contact Practice Administrator."
+        )
+
+    # Invalidate previous unused OTPs for this identifier
+    db.query(UserOTP).filter(
+        UserOTP.identifier == identifier,
+        UserOTP.is_used == False
+    ).update({"is_used": True})
+
+    # Generate 6-digit OTP
+    otp_code = generate_secure_otp()
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+
+    otp_record = UserOTP(
+        user_id=user.id,
+        identifier=identifier,
+        otp_code=otp_code,
+        expires_at=expires_at,
+        attempts=0,
+        is_used=False,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    log_security_event(
+        db, "OTP_GENERATED", f"6-Digit OTP requested for identifier: {identifier}", user_id=user.id, request=request
+    )
+
+    return OTPResponse(
+        identifier=identifier,
+        message="6-digit verification code has been dispatched. Valid for 5 minutes.",
+        expires_in_seconds=300,
+        mock_otp=otp_code,
+    )
+
+# 4. Verify 6-Digit OTP and Issue JWT Tokens
+@router.post("/otp/verify", response_model=AuthResponse)
+def verify_otp(req: OTPVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    identifier = req.identifier.strip()
+    submitted_otp = req.otp.strip()
+
+    now_utc = datetime.now(timezone.utc)
+
+    # Find active, unexpired OTP record
+    otp_record = (
+        db.query(UserOTP)
+        .filter(
+            UserOTP.identifier == identifier,
+            UserOTP.is_used == False,
+        )
+        .order_by(desc(UserOTP.created_at))
+        .first()
+    )
+
+    if not otp_record:
+        raise HTTPException(
+            status_code=400,
+            detail="No active OTP request found. Please request a new verification code."
+        )
+
+    # Check expiry
+    # Normalize tzinfo for comparison
+    record_exp = otp_record.expires_at
+    if record_exp.tzinfo is None:
+        record_exp = record_exp.replace(tzinfo=timezone.utc)
+
+    if now_utc > record_exp:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail="Verification code has expired. Please request a fresh OTP."
+        )
+
+    # Rate limiting: max 4 attempts
+    if otp_record.attempts >= 4:
+        otp_record.is_used = True
+        db.commit()
+        log_security_event(
+            db, "OTP_BRUTE_FORCE_BLOCKED", f"OTP attempts exhausted for {identifier}", user_id=otp_record.user_id, request=request
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum verification attempts exceeded. Code invalidated for security."
+        )
+
+    # Check code match
+    if otp_record.otp_code != submitted_otp:
+        otp_record.attempts += 1
+        db.commit()
+        remaining = 4 - otp_record.attempts
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid 6-digit OTP. {remaining} attempt(s) remaining."
+        )
+
+    # Success: mark OTP as used
+    otp_record.is_used = True
+    db.commit()
+
+    user = db.query(User).filter(User.id == otp_record.user_id).first()
+    if not user or not user.is_active:
+        raise HTTPException(status_code=403, detail="User account inactive.")
+
+    access_token = create_access_token(subject=user.id, role=user.role.value)
+    refresh_token = create_refresh_token(subject=user.id, role=user.role.value)
+
+    log_security_event(
+        db, "OTP_LOGIN_SUCCESS", f"User {user.full_name} authenticated via 6-digit OTP", user_id=user.id, request=request
+    )
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
+# 4b. Forgot Password - Request Reset Code
+@router.post("/forgot-password/request", response_model=OTPResponse)
+def forgot_password_request(req: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    identifier = req.identifier.strip()
+    user = None
+
+    if "@" in identifier:
+        user = db.query(User).filter(User.email == identifier.lower()).first()
+    else:
+        norm_phone = normalize_phone(identifier)
+        if norm_phone:
+            users = db.query(User).filter(User.phone.isnot(None)).all()
+            for u in users:
+                if u.phone and normalize_phone(u.phone) == norm_phone:
+                    user = u
+                    break
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="No user account found matching this email or phone number."
+        )
+
+    # Invalidate previous unspent OTPs
+    db.query(UserOTP).filter(
+        UserOTP.identifier == identifier,
+        UserOTP.is_used == False
+    ).update({"is_used": True})
+
+    otp_code = generate_secure_otp()
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    otp_record = UserOTP(
+        user_id=user.id,
+        identifier=identifier,
+        otp_code=otp_code,
+        expires_at=expires_at,
+        attempts=0,
+        is_used=False,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    log_security_event(
+        db, "FORGOT_PASSWORD_REQUEST", f"Password reset OTP generated for {identifier}", user_id=user.id, request=request
+    )
+
+    return OTPResponse(
+        identifier=identifier,
+        message="Password reset verification code dispatched. Valid for 5 minutes.",
+        expires_in_seconds=300,
+        mock_otp=otp_code,
+    )
+
+# 4c. Forgot Password - Verify Code and Update Password
+@router.post("/forgot-password/reset")
+def forgot_password_reset(req: ForgotPasswordReset, request: Request, db: Session = Depends(get_db)):
+    identifier = req.identifier.strip()
+    submitted_otp = req.otp.strip()
+    now_utc = datetime.now(timezone.utc)
+
+    otp_record = (
+        db.query(UserOTP)
+        .filter(
+            UserOTP.identifier == identifier,
+            UserOTP.is_used == False,
+        )
+        .order_by(desc(UserOTP.created_at))
+        .first()
+    )
+
+    if not otp_record:
+        raise HTTPException(status_code=400, detail="No active password reset request found.")
+
+    record_exp = otp_record.expires_at
+    if record_exp.tzinfo is None:
+        record_exp = record_exp.replace(tzinfo=timezone.utc)
+
+    if now_utc > record_exp:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="Verification code has expired. Request a new OTP.")
+
+    if otp_record.attempts >= 4:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="Maximum attempts exceeded. Code invalidated.")
+
+    if otp_record.otp_code != submitted_otp:
+        otp_record.attempts += 1
+        db.commit()
+        remaining = 4 - otp_record.attempts
+        raise HTTPException(status_code=400, detail=f"Invalid OTP code. {remaining} attempt(s) remaining.")
+
+    otp_record.is_used = True
+    user = db.query(User).filter(User.id == otp_record.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    user.hashed_password = get_password_hash(req.new_password)
+    db.commit()
+
+    log_security_event(
+        db, "FORGOT_PASSWORD_SUCCESS", f"Password reset completed successfully for user {user.email}", user_id=user.id, request=request
+    )
+
+    return {"status": "success", "message": "Password updated successfully! Please sign in with your new password."}
+
+# 5. Refresh Access Token using Refresh Token
+@router.post("/refresh", response_model=AuthResponse)
+def refresh_token_endpoint(req: RefreshTokenRequest, db: Session = Depends(get_db)):
+    payload = decode_token(req.refresh_token, expected_type="refresh")
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user_id = payload.get("sub")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user or not user.is_active:
+        raise HTTPException(status_code=403, detail="User account is deactivated.")
+
+    new_access_token = create_access_token(subject=user.id, role=user.role.value)
+    new_refresh_token = create_refresh_token(subject=user.id, role=user.role.value)
+
+    return {
+        "access_token": new_access_token,
+        "refresh_token": new_refresh_token,
+        "token_type": "bearer",
+        "user": user,
+    }
+
+# 6. Current Authenticated Profile
+@router.get("/me")
+def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+# 7. Enterprise Security Audit Logs (Admin Only)
+@router.get("/audit-logs", response_model=List[AuditLogOut])
+def get_audit_logs(
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+    limit: int = 50,
+):
+    logs = db.query(AuditLog).order_by(desc(AuditLog.created_at)).limit(limit).all()
+    return logs

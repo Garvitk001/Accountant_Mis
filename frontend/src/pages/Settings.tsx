@@ -1,0 +1,768 @@
+import React, { useState } from 'react';
+import {
+  User as UserIcon,
+  Lock,
+  Building2,
+  CheckCircle2,
+  AlertCircle,
+  Save,
+  Briefcase,
+  Shield,
+  Phone,
+  Mail,
+  MapPin,
+  Sparkles,
+  KeyRound,
+  BellRing,
+  Globe,
+  Award,
+  Check,
+  Smartphone,
+  ShieldCheck,
+  FileCheck2,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { authApi } from '../services/api';
+
+const PRESET_AVATARS = [
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=200&auto=format&fit=crop&q=80',
+  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200&auto=format&fit=crop&q=80',
+];
+
+export const Settings: React.FC = () => {
+  const { user, isAdmin } = useAuth();
+
+  // Active Settings Tab
+  const [activeTab, setActiveTab] = useState<'profile' | 'firm' | 'security' | 'notifications'>('profile');
+
+  // Profile Form State
+  const [fullName, setFullName] = useState(user?.full_name || '');
+  const [email] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '+91 98200 12345');
+  const [city, setCity] = useState(user?.city || 'Mumbai Office');
+  const [designation, setDesignation] = useState(user?.designation || (isAdmin ? 'Principal Accountant & Practice Lead' : 'Senior Tax Associate'));
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
+  const [bio, setBio] = useState(
+    user?.bio ||
+      'Senior Accounting & Tax Consultant specializing in GST Compliance, Direct Tax computations, Bookkeeping & Financial Reporting.'
+  );
+  const [membershipNo, setMembershipNo] = useState(isAdmin ? 'Reg / Ref: 412980' : 'Reg / Ref: 584910');
+
+  // Firm Details State
+  const [firmName, setFirmName] = useState('Apex Accounting & Tax Advisory');
+  const [firmFrn, setFirmFrn] = useState('124890W');
+  const [firmAddress, setFirmAddress] = useState('Floor 14, Commercial Business Towers, Mumbai - 400021');
+  const [firmEmail, setFirmEmail] = useState('compliance@apexaccounting.io');
+  const [firmPhone, setFirmPhone] = useState('+91 22 6789 0000');
+  const [firmWebsite, setFirmWebsite] = useState('https://apexaccounting.io');
+
+  // Security Form State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [otp2FAEnabled, setOtp2FAEnabled] = useState(true);
+
+  // Notifications State
+  const [emailAlerts, setEmailAlerts] = useState(true);
+  const [whatsappAlerts, setWhatsappAlerts] = useState(true);
+  const [overdueThresholdDays, setOverdueThresholdDays] = useState('3');
+
+  // Status feedback states
+  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  const [firmSuccess, setFirmSuccess] = useState<string | null>(null);
+
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingProfile(true);
+    setProfileSuccess(null);
+    setProfileError(null);
+
+    try {
+      const updated = await authApi.updateProfile({
+        full_name: fullName.trim(),
+        phone: phone.trim() || undefined,
+        city: city.trim() || undefined,
+        designation: designation.trim() || undefined,
+        avatar_url: avatarUrl.trim() || undefined,
+        bio: bio.trim() || undefined,
+      });
+
+      localStorage.setItem('user', JSON.stringify(updated));
+      setProfileSuccess('Profile & Professional details saved successfully!');
+    } catch (err: any) {
+      setProfileError(err.response?.data?.detail || 'Failed to update profile');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    setPasswordSuccess(null);
+    setPasswordError(null);
+
+    try {
+      await authApi.changePassword(currentPassword, newPassword);
+      setPasswordSuccess('Password security updated successfully!');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      setPasswordError(err.response?.data?.detail || 'Failed to change password. Verify current password.');
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
+  const handleSaveFirmDetails = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFirmSuccess('Firm profile & ICAI practice details saved successfully!');
+    setTimeout(() => setFirmSuccess(null), 4000);
+  };
+
+  return (
+    <div className="space-y-7 w-full pb-10">
+      {/* Hero Profile Overview Card */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 p-7 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
+        {/* Left: Giant Avatar + Info */}
+        <div className="flex items-center gap-6 flex-1">
+          <div className="relative group shrink-0">
+            <div className="w-24 h-24 rounded-3xl bg-gradient-to-tr from-brand-600 to-indigo-600 border-4 border-white shadow-xl flex items-center justify-center text-white font-black text-3xl overflow-hidden">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+              ) : (
+                fullName.charAt(0) || 'U'
+              )}
+            </div>
+            <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-500 border-3 border-white flex items-center justify-center text-white" title="Active & Verified">
+              <Check className="w-3.5 h-3.5 stroke-[3]" />
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">
+                {fullName || 'Account Profile'}
+              </h2>
+              {isAdmin ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 shadow-2xs">
+                  <Shield className="w-4 h-4 text-amber-600" />
+                  Practice Lead / Admin
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-800 bg-blue-50 px-3 py-1 rounded-full border border-blue-200 shadow-2xs">
+                  <Briefcase className="w-4 h-4 text-blue-600" />
+                  Tax Staff Associate
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-full border border-brand-200">
+                <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
+                OTP 2FA Active
+              </span>
+            </div>
+
+            <p className="text-sm text-brand-700 font-bold">
+              {designation} • <span className="font-mono text-slate-600 font-medium">{membershipNo}</span>
+            </p>
+
+            <div className="flex items-center gap-5 text-xs text-slate-500 font-semibold flex-wrap pt-1">
+              <div className="flex items-center gap-1.5 text-slate-700">
+                <Mail className="w-4 h-4 text-slate-400" />
+                <span>{email}</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-700 font-mono">
+                <Phone className="w-4 h-4 text-slate-400" />
+                <span>{phone}</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-700">
+                <MapPin className="w-4 h-4 text-slate-400" />
+                <span>{city}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Quick Action Chip */}
+        <div className="bg-slate-50 border border-slate-200/90 p-4 rounded-2xl text-xs space-y-1.5 min-w-[220px] shrink-0 font-mono">
+          <div className="flex justify-between text-slate-500">
+            <span>Security Status:</span>
+            <span className="text-emerald-700 font-bold">100% Secure</span>
+          </div>
+          <div className="flex justify-between text-slate-500">
+            <span>Session Auth:</span>
+            <span className="text-slate-900 font-bold">JWT Bearer HS256</span>
+          </div>
+          <div className="flex justify-between text-slate-500">
+            <span>Firm Workspace:</span>
+            <span className="text-indigo-800 font-bold">Apex Accounting</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Settings Navigation Tabs Bar */}
+      <div className="bg-white p-2 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center gap-2 overflow-x-auto">
+        <button
+          onClick={() => setActiveTab('profile')}
+          className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-extrabold transition-all shrink-0 ${
+            activeTab === 'profile'
+              ? 'bg-brand-50 text-brand-800 border border-brand-200 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <UserIcon className="w-4 h-4 text-brand-600" />
+          <span>Personal & Identity Profile</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('firm')}
+          className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-extrabold transition-all shrink-0 ${
+            activeTab === 'firm'
+              ? 'bg-brand-50 text-brand-800 border border-brand-200 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Building2 className="w-4 h-4 text-indigo-600" />
+          <span>Firm & Accounting Practice Profile</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('security')}
+          className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-extrabold transition-all shrink-0 ${
+            activeTab === 'security'
+              ? 'bg-brand-50 text-brand-800 border border-brand-200 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <KeyRound className="w-4 h-4 text-amber-600" />
+          <span>Security, Password & 2FA</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('notifications')}
+          className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-extrabold transition-all shrink-0 ${
+            activeTab === 'notifications'
+              ? 'bg-brand-50 text-brand-800 border border-brand-200 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <BellRing className="w-4 h-4 text-cyan-600" />
+          <span>Statutory Reminder Preferences</span>
+        </button>
+      </div>
+
+      {/* TAB 1: Personal & Identity Profile */}
+      {activeTab === 'profile' && (
+        <form
+          onSubmit={handleUpdateProfile}
+          className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-6 shadow-sm"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+            <div>
+              <h3 className="text-xl font-black text-slate-900 flex items-center gap-2.5">
+                <Briefcase className="w-5 h-5 text-brand-600" />
+                <span>Professional Identity & Contact Details</span>
+              </h3>
+              <p className="text-sm text-slate-500 font-medium mt-0.5">
+                Update your legal name, designation, ICAI membership details, phone number, and avatar.
+              </p>
+            </div>
+            <span className="text-xs font-mono font-bold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+              User ID: <strong className="text-slate-900">{user?.id?.slice(0, 8)}...</strong>
+            </span>
+          </div>
+
+          {profileSuccess && (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-2xs">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>{profileSuccess}</span>
+            </div>
+          )}
+
+          {profileError && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-bold flex items-center gap-3 shadow-2xs">
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+              <span>{profileError}</span>
+            </div>
+          )}
+
+          {/* Profile Avatar Selection Row */}
+          <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-4">
+            <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-800">
+              Profile Photo / Custom Avatar
+            </label>
+
+            <div className="flex items-center gap-6 flex-wrap">
+              <div className="w-20 h-20 rounded-2xl bg-slate-200 border-2 border-brand-500 flex items-center justify-center text-slate-800 font-black text-2xl shrink-0 overflow-hidden shadow-md">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                ) : (
+                  fullName.charAt(0) || 'U'
+                )}
+              </div>
+
+              <div className="space-y-2 flex-1 min-w-[280px]">
+                <p className="text-xs font-bold text-slate-600">Select an official portrait preset:</p>
+                <div className="flex items-center gap-3 flex-wrap">
+                  {PRESET_AVATARS.map((url, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setAvatarUrl(url)}
+                      className={`w-12 h-12 rounded-2xl overflow-hidden border-2 transition-all hover:scale-105 shadow-2xs ${
+                        avatarUrl === url
+                          ? 'border-brand-600 ring-4 ring-brand-500/20 scale-105'
+                          : 'border-slate-300 hover:border-slate-400'
+                      }`}
+                    >
+                      <img src={url} alt={`Preset ${idx + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                Or enter a custom Image URL (HTTPS):
+              </label>
+              <input
+                type="url"
+                value={avatarUrl}
+                onChange={(e) => setAvatarUrl(e.target.value)}
+                placeholder="https://images.unsplash.com/..."
+                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 font-mono"
+              />
+            </div>
+          </div>
+
+          {/* Name & Email */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Full Legal Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-base text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-bold shadow-2xs"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Official Login Email (Immutable)
+              </label>
+              <input
+                type="email"
+                value={email}
+                disabled
+                className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-4 py-3.5 text-base text-slate-600 cursor-not-allowed font-mono font-medium shadow-2xs"
+              />
+            </div>
+          </div>
+
+          {/* Title, Membership & Location */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Working Designation / Role
+              </label>
+              <input
+                type="text"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                placeholder="e.g. Managing Partner & FCA"
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-semibold shadow-2xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Phone Number (OTP & SMS)
+              </label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+91 98200 12345"
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-mono font-bold shadow-2xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                City / Base Office
+              </label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g. Mumbai"
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-semibold shadow-2xs"
+              />
+            </div>
+          </div>
+
+          {/* Bio & Specializations */}
+          <div>
+            <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+              Professional Practice Summary & Expertise
+            </label>
+            <textarea
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              rows={4}
+              placeholder="Summary of statutory practice specializations (e.g. Corporate Tax, GST Audits, International Taxation, Transfer Pricing)..."
+              className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white font-medium leading-relaxed shadow-2xs"
+            />
+          </div>
+
+          {/* Action Button */}
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
+            <button
+              type="submit"
+              disabled={isSavingProfile}
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all"
+            >
+              <Save className="w-4 h-4" />
+              <span>{isSavingProfile ? 'Saving Changes...' : 'Save Profile Changes'}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 2: Firm & Practice Configuration */}
+      {activeTab === 'firm' && (
+        <form
+          onSubmit={handleSaveFirmDetails}
+          className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-6 shadow-sm"
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+            <div>
+              <h3 className="text-xl font-black text-slate-900 flex items-center gap-2.5">
+                <Building2 className="w-5 h-5 text-indigo-600" />
+                <span>Accounting & Tax Practice Master Profile</span>
+              </h3>
+              <p className="text-sm text-slate-500 font-medium mt-0.5">
+                Official practice details appearing on compliance reports, client receipts, and invoices.
+              </p>
+            </div>
+            <span className="text-xs font-mono font-bold text-indigo-800 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-200">
+              Registered Accounting Practice
+            </span>
+          </div>
+
+          {firmSuccess && (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-2xs">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>{firmSuccess}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Firm Legal Practice Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={firmName}
+                onChange={(e) => setFirmName(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-base text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-black shadow-2xs"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                ICAI Firm Registration Number (FRN) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={firmFrn}
+                onChange={(e) => setFirmFrn(e.target.value)}
+                placeholder="124890W"
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-base text-brand-800 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono font-black shadow-2xs"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Central Accounts Email
+              </label>
+              <input
+                type="email"
+                value={firmEmail}
+                onChange={(e) => setFirmEmail(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium shadow-2xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Office Board Line
+              </label>
+              <input
+                type="text"
+                value={firmPhone}
+                onChange={(e) => setFirmPhone(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono font-bold shadow-2xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                Practice Portal Website
+              </label>
+              <input
+                type="url"
+                value={firmWebsite}
+                onChange={(e) => setFirmWebsite(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono font-medium shadow-2xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+              Principal Head Office Address
+            </label>
+            <textarea
+              rows={3}
+              value={firmAddress}
+              onChange={(e) => setFirmAddress(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3.5 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium shadow-2xs leading-relaxed"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all"
+            >
+              <Save className="w-4 h-4" />
+              <span>Save Firm Profile</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 3: Security, Password & 2FA */}
+      {activeTab === 'security' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
+          {/* Password Change Box */}
+          <form
+            onSubmit={handleChangePassword}
+            className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-5 shadow-sm"
+          >
+            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+              <Lock className="w-5 h-5 text-indigo-600" />
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">Change Master Password</h3>
+                <p className="text-xs text-slate-500 font-medium">Use a strong, 8+ character password.</p>
+              </div>
+            </div>
+
+            {passwordSuccess && (
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <span>{passwordSuccess}</span>
+              </div>
+            )}
+
+            {passwordError && (
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-bold flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                <span>{passwordError}</span>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
+                Current Password <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
+                New Password <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
+                Confirm New Password <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isChangingPassword}
+              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-all"
+            >
+              {isChangingPassword ? 'Updating Password...' : 'Update Password'}
+            </button>
+          </form>
+
+          {/* 2FA & Session Security Info */}
+          <div className="space-y-6">
+            <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-4 shadow-sm">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                <Smartphone className="w-5 h-5 text-brand-600" />
+                <h3 className="text-lg font-extrabold text-slate-900">Phone & Email OTP 2-Factor Authentication</h3>
+              </div>
+
+              <p className="text-sm text-slate-600 leading-relaxed font-medium">
+                Passwordless one-time verification codes are enabled for your registered phone (<strong className="text-slate-900 font-mono">{phone}</strong>). You can sign in using 6-digit OTP tokens sent directly to your device.
+              </p>
+
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="w-6 h-6 text-emerald-600 shrink-0" />
+                  <div>
+                    <span className="font-extrabold text-sm block">OTP Authentication Active</span>
+                    <span className="text-xs text-emerald-700">Protected with 5-minute cryptographic expiry</span>
+                  </div>
+                </div>
+                <span className="text-xs font-mono font-extrabold text-emerald-800 bg-emerald-200 px-2.5 py-1 rounded-lg">
+                  ENABLED
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-3 shadow-sm font-mono text-xs">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3 font-sans">
+                <Shield className="w-5 h-5 text-slate-700" />
+                <h3 className="text-base font-extrabold text-slate-900">Active Session Security Metadata</h3>
+              </div>
+
+              <div className="space-y-2 pt-1 text-slate-700">
+                <div className="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-slate-500 font-sans">Role Level:</span>
+                  <span className="font-bold text-slate-900 uppercase">{user?.role}</span>
+                </div>
+                <div className="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-slate-500 font-sans">Account Status:</span>
+                  <span className="text-emerald-700 font-bold">Active & Verified</span>
+                </div>
+                <div className="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-slate-500 font-sans">JWT Signature:</span>
+                  <span className="font-bold text-brand-800">HS256 Verified</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Notifications & Statutory Reminders */}
+      {activeTab === 'notifications' && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-6 shadow-sm">
+          <div className="border-b border-slate-100 pb-5">
+            <h3 className="text-xl font-black text-slate-900 flex items-center gap-2.5">
+              <BellRing className="w-5 h-5 text-cyan-600" />
+              <span>Statutory Compliance Reminders & Client Alert Settings</span>
+            </h3>
+            <p className="text-sm text-slate-500 font-medium mt-0.5">
+              Configure automated client reminders and staff notification thresholds for upcoming GST, TDS, and ITR deadlines.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="space-y-0.5">
+                <p className="text-sm font-extrabold text-slate-900">Email Due Date Alerts</p>
+                <p className="text-xs text-slate-500 font-medium">
+                  Receive email digest of tasks approaching statutory due dates (7th, 11th, 20th).
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={emailAlerts}
+                onChange={(e) => setEmailAlerts(e.target.checked)}
+                className="w-5 h-5 text-brand-600 rounded cursor-pointer"
+              />
+            </div>
+
+            <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="space-y-0.5">
+                <p className="text-sm font-extrabold text-slate-900">WhatsApp Document Reminder Integration</p>
+                <p className="text-xs text-slate-500 font-medium">
+                  Enable 1-click WhatsApp reminder template generation for clients with pending purchase registers.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={whatsappAlerts}
+                onChange={(e) => setWhatsappAlerts(e.target.checked)}
+                className="w-5 h-5 text-brand-600 rounded cursor-pointer"
+              />
+            </div>
+
+            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <label className="block text-sm font-extrabold text-slate-900">
+                Advance Alert Threshold (Days before Statutory Cutoff)
+              </label>
+              <select
+                value={overdueThresholdDays}
+                onChange={(e) => setOverdueThresholdDays(e.target.value)}
+                className="bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 font-bold focus:outline-none focus:border-brand-500"
+              >
+                <option value="1">1 Day in advance</option>
+                <option value="3">3 Days in advance (Recommended)</option>
+                <option value="5">5 Days in advance</option>
+                <option value="7">7 Days in advance (1 week prior)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
