@@ -18,12 +18,17 @@ setup_dev_logging()
 # Create DB tables
 Base.metadata.create_all(bind=engine)
 
-# Initialize templates
+# Initialize templates and auto-seed if clean database
 try:
     with SessionLocal() as db:
         init_default_templates(db)
+        from app.models.user import User
+        if db.query(User).count() == 0:
+            from seed import seed
+            seed()
+            print("Clean database detected: Auto-seeded initial practice and demo accounts successfully.")
 except Exception as e:
-    print(f"Template initialization error: {e}")
+    print(f"Startup initialization note: {e}")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
