@@ -133,6 +133,11 @@ export const VerifyEmail: React.FC<Props> = ({
               maxLength={6}
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+              onPaste={(e) => {
+                e.preventDefault();
+                const p = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                setOtpCode(p);
+              }}
               placeholder="••••••"
               required
               className="w-full px-4 py-3.5 bg-slate-950 border border-slate-800 rounded-2xl text-center text-2xl font-black font-mono tracking-widest text-brand-400 focus:outline-none focus:border-brand-500 transition-colors"

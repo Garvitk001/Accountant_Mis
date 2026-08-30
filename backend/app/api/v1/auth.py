@@ -259,7 +259,7 @@ def send_email_verification_otp(
     ).update({"is_used": True})
 
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=120)
 
     otp_record = UserOTP(
         user_id=current_user.id,
@@ -398,7 +398,7 @@ def request_otp(req: OTPRequest, request: Request, db: Session = Depends(get_db)
 
     # Generate 6-digit OTP
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=120)
 
     otp_record = UserOTP(
         user_id=user.id,
@@ -448,7 +448,7 @@ def send_phone_verification_otp(
     ).update({"is_used": True})
 
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=120)
 
     otp_record = UserOTP(
         user_id=current_user.id,
@@ -651,7 +651,7 @@ def forgot_password_request(req: ForgotPasswordRequest, request: Request, db: Se
     ).update({"is_used": True})
 
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=120)
     otp_record = UserOTP(
         user_id=user.id,
         identifier=identifier,

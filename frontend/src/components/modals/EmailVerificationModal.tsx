@@ -79,6 +79,19 @@ export const EmailVerificationModal: React.FC<Props> = ({ isOpen, onClose, onSuc
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    const newDigits = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) {
+      newDigits[i] = pasted[i];
+    }
+    setDigits(newDigits);
+    const nextIndex = Math.min(pasted.length, 5);
+    inputRefs.current[nextIndex]?.focus();
+  };
+
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullOtp = digits.join('');
@@ -134,7 +147,7 @@ export const EmailVerificationModal: React.FC<Props> = ({ isOpen, onClose, onSuc
         {/* Info Banner */}
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2.5 text-xs text-amber-900 font-medium">
           <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>Please check your <strong>Gmail Inbox / Spam folder</strong>.</span>
+          <span>Please check your <strong>Gmail Inbox / Spam folder</strong>. Double-click to copy and paste code directly.</span>
         </div>
 
         {error && (
@@ -175,6 +188,7 @@ export const EmailVerificationModal: React.FC<Props> = ({ isOpen, onClose, onSuc
                   value={digit}
                   onChange={(e) => handleDigitChange(idx, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(idx, e)}
+                  onPaste={handlePaste}
                   className="w-12 h-14 text-center text-xl font-black font-mono bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-amber-600 focus:bg-white focus:outline-none transition-all shadow-2xs"
                 />
               ))}

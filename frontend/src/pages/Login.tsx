@@ -143,6 +143,19 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
     }
   };
 
+  const handleOtpPaste = (e: React.ClipboardEvent) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    const newDigits = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) {
+      newDigits[i] = pasted[i];
+    }
+    setOtpDigits(newDigits);
+    const nextIndex = Math.min(pasted.length, 5);
+    inputRefs.current[nextIndex]?.focus();
+  };
+
   // OTP Verification Submission
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -200,6 +213,19 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
     if (value && index < 5) {
       forgotInputRefs.current[index + 1]?.focus();
     }
+  };
+
+  const handleForgotOtpPaste = (e: React.ClipboardEvent) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    const newDigits = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) {
+      newDigits[i] = pasted[i];
+    }
+    setForgotOtpDigits(newDigits);
+    const nextIndex = Math.min(pasted.length, 5);
+    forgotInputRefs.current[nextIndex]?.focus();
   };
 
   // Forgot Password Reset Submission
@@ -531,6 +557,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                           value={digit}
                           onChange={(e) => handleOtpChange(idx, e.target.value)}
                           onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                          onPaste={handleOtpPaste}
                           className="w-12 h-14 text-center text-xl font-black font-mono bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:bg-white focus:outline-none transition-all"
                         />
                       ))}
@@ -649,6 +676,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                           maxLength={1}
                           value={digit}
                           onChange={(e) => handleForgotOtpChange(idx, e.target.value)}
+                          onPaste={handleForgotOtpPaste}
                           className="w-12 h-14 text-center text-xl font-black font-mono bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-amber-600 focus:bg-white focus:outline-none transition-all"
                         />
                       ))}
