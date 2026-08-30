@@ -15,8 +15,47 @@ from app.core.database import SessionLocal
 # Initialize developer telemetry and logging buffer
 setup_dev_logging()
 
+from sqlalchemy import text
+
 # Create DB tables
 Base.metadata.create_all(bind=engine)
+
+# Apply Automated Schema Migrations (Ensures new columns exist in PostgreSQL without manual SQL)
+def apply_schema_migrations():
+    try:
+        with engine.connect() as conn:
+            dialect = engine.dialect.name
+            if dialect in ("postgresql", "postgres"):
+                statements = [
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_email_verified BOOLEAN DEFAULT FALSE;",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_phone_verified BOOLEAN DEFAULT FALSE;",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20);",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS city VARCHAR(100);",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(100);",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS phone VARCHAR(50);",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS city VARCHAR(100);",
+                ]
+                for stmt in statements:
+                    try:
+                        conn.execute(text(stmt))
+                        conn.commit()
+                    except Exception as ex:
+                        pass
+            elif dialect == "sqlite":
+                # For local SQLite, check columns
+                result = conn.execute(text("PRAGMA table_info(users);")).fetchall()
+                existing_cols = [row[1] for row in result]
+                if "is_email_verified" not in existing_cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN is_email_verified BOOLEAN DEFAULT 0;"))
+                if "is_phone_verified" not in existing_cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN is_phone_verified BOOLEAN DEFAULT 0;"))
+                conn.commit()
+    except Exception as e:
+        print(f"Schema migration note: {e}")
+
+apply_schema_migrations()
 
 # Initialize templates and ensure demo accounts exist
 try:
