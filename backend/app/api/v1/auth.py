@@ -289,19 +289,37 @@ def send_email_verification_otp(
 
 def handle_soft_delete_recovery(user: User, db: Session, request: Request):
     """
-    Checks if account is soft-deleted. If within 15-day recovery window, restores account and practice firm.
-    If 15 days exceeded, permanently denies login.
+    Checks if account or firm is soft-deleted.
+    - If user is ADMIN (Manager): within 15-day recovery window, restores account and practice firm.
+    - If user is STAFF (Team Member): denies login with "Your practice firm is deactivated or does not exist. Please contact your Practice Manager."
+    - If 15 days exceeded: permanently denies login.
     """
-    if not getattr(user, "is_deleted", False):
+    firm_is_deleted = bool(user.firm and getattr(user.firm, "is_deleted", False))
+    user_is_deleted = bool(getattr(user, "is_deleted", False))
+
+    if not user_is_deleted and not firm_is_deleted:
         return
 
     now = datetime.now(timezone.utc)
-    scheduled_at = user.scheduled_permanent_delete_at
+    scheduled_at = user.scheduled_permanent_delete_at or (user.firm.scheduled_permanent_delete_at if user.firm else None)
     if scheduled_at and scheduled_at.tzinfo is None:
         scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
 
+    # 1. If user is a Team Member (not Practice Manager), block login and instruct to contact manager
+    if user.role != UserRole.ADMIN:
+        log_security_event(
+            db, "BLOCKED_DELETED_FIRM_LOGIN",
+            f"Team member {user.full_name} ({user.email}) attempted login while practice firm is deleted. Access denied.",
+            user_id=user.id, request=request
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your practice firm is deactivated or does not exist. Please contact your Practice Manager."
+        )
+
+    # 2. If user is Practice Manager (Admin) and within 15-day recovery window:
     if scheduled_at and now <= scheduled_at:
-        # Restore user and practice firm
+        # Restore manager and practice firm
         user.is_deleted = False
         user.deleted_at = None
         user.scheduled_permanent_delete_at = None
@@ -309,13 +327,20 @@ def handle_soft_delete_recovery(user: User, db: Session, request: Request):
             user.firm.is_deleted = False
             user.firm.deleted_at = None
             user.firm.scheduled_permanent_delete_at = None
+
+            # Also reactivate staff members under this firm
+            db.query(User).filter(User.firm_id == user.firm.id).update({
+                "is_deleted": False,
+                "deleted_at": None,
+                "scheduled_permanent_delete_at": None,
+            })
         db.commit()
 
         # Send recovery confirmation email
         send_account_restored_email(user.email, user.full_name)
         log_security_event(
             db, "ACCOUNT_AUTO_RECOVERED",
-            f"User {user.full_name} ({user.email}) logged in within 15-day grace period. Account & Practice Firm restored successfully.",
+            f"Practice Manager {user.full_name} ({user.email}) logged in within 15-day grace period. Firm, Admin & Team Members restored successfully.",
             user_id=user.id, request=request
         )
     else:
@@ -431,6 +456,16 @@ def request_otp(req: OTPRequest, request: Request, db: Session = Depends(get_db)
             status_code=404,
             detail="No active user account found matching this email or phone number."
         )
+
+    # If team member belongs to a deleted firm, block OTP request
+    firm_is_deleted = bool(user.firm and getattr(user.firm, "is_deleted", False))
+    user_is_deleted = bool(getattr(user, "is_deleted", False))
+    if user.role != UserRole.ADMIN and (user_is_deleted or firm_is_deleted):
+        raise HTTPException(
+            status_code=403,
+            detail="Your practice firm is deactivated or does not exist. Please contact your Practice Manager."
+        )
+
     if not user.is_active:
         raise HTTPException(
             status_code=403,
