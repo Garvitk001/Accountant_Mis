@@ -211,14 +211,47 @@ def get_automated_backup_info() -> Dict[str, Any]:
 
     return {
         "schedule": "Weekly (Every Sunday at 02:00 AM IST)",
-        "retention_policy": "Keep last 12 weekly snapshots",
-        "total_backups_stored": len(backups),
-        "last_backup": last_backup,
-        "supported_destinations": [
-            "Local Disk Archive (backend/backups/)",
-            "Google Drive (via rclone or Google Drive API)",
-            "Free Cloud Storage / Webhook (S3 / Cloudflare R2 / Mega)"
-        ],
-        "google_drive_script_ready": True,
-        "cloud_sync_command": "python -m app.services.backup_scheduler --sync-cloud"
+        "retention_policy": "Retain last 12 snapshots (~3 months)",
+        "cloud_sync": "Automated Render PostgreSQL Storage Dump + Gzip Mirror",
+        "last_auto_snapshot": snapshots[0]["created_at"] if snapshots else "Never",
+        "total_snapshots": len(snapshots),
     }
+
+def purge_expired_soft_deleted_records() -> Dict[str, int]:
+    """
+    Permanently purges firms and users whose 15-day recovery window has passed.
+    Due to cascade='all, delete-orphan' relationships on Firm:
+    Deleting the expired Firm automatically permanently deletes:
+    - All Users under the firm (Admins & Team members)
+    - All Clients belonging to the firm
+    - All Compliance Tasks, Remarks, and Attachments
+    """
+    now = datetime.now(timezone.utc)
+    purged_counts = {"firms": 0, "users": 0}
+
+    with SessionLocal() as db:
+        # Find firms past 15-day recovery window
+        expired_firms = db.query(Firm).filter(
+            Firm.is_deleted == True,
+            Firm.scheduled_permanent_delete_at.isnot(None),
+            Firm.scheduled_permanent_delete_at <= now
+        ).all()
+
+        for firm in expired_firms:
+            db.delete(firm)
+            purged_counts["firms"] += 1
+
+        # Find standalone users past 15-day recovery window
+        expired_users = db.query(User).filter(
+            User.is_deleted == True,
+            User.scheduled_permanent_delete_at.isnot(None),
+            User.scheduled_permanent_delete_at <= now
+        ).all()
+
+        for user in expired_users:
+            db.delete(user)
+            purged_counts["users"] += 1
+
+        db.commit()
+
+    return purged_counts
