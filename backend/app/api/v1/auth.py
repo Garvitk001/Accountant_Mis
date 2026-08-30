@@ -356,7 +356,7 @@ def request_otp(req: OTPRequest, request: Request, db: Session = Depends(get_db)
 
     # Generate 6-digit OTP
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
 
     otp_record = UserOTP(
         user_id=user.id,
@@ -383,8 +383,8 @@ def request_otp(req: OTPRequest, request: Request, db: Session = Depends(get_db)
 
     return OTPResponse(
         identifier=identifier,
-        message="6-digit verification code has been dispatched to your registered email/phone. Valid for 5 minutes.",
-        expires_in_seconds=300,
+        message="6-digit verification code has been dispatched to your registered email/phone. Valid for 45 seconds.",
+        expires_in_seconds=45,
     )
 
 # 3b. Authenticated User - Send Mobile Phone Verification OTP
@@ -406,7 +406,7 @@ def send_phone_verification_otp(
     ).update({"is_used": True})
 
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
 
     otp_record = UserOTP(
         user_id=current_user.id,
@@ -430,8 +430,8 @@ def send_phone_verification_otp(
 
     return OTPResponse(
         identifier=req.phone,
-        message=f"6-digit verification code sent to {req.phone}. Valid for 5 minutes.",
-        expires_in_seconds=300,
+        message=f"6-digit verification code sent to {req.phone}. Valid for 45 seconds.",
+        expires_in_seconds=45,
     )
 
 # 3c. Authenticated User - Verify Mobile Phone OTP
@@ -609,7 +609,7 @@ def forgot_password_request(req: ForgotPasswordRequest, request: Request, db: Se
     ).update({"is_used": True})
 
     otp_code = generate_secure_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
     otp_record = UserOTP(
         user_id=user.id,
         identifier=identifier,
@@ -635,8 +635,8 @@ def forgot_password_request(req: ForgotPasswordRequest, request: Request, db: Se
 
     return OTPResponse(
         identifier=identifier,
-        message="Password reset verification code dispatched to your registered contact. Valid for 5 minutes.",
-        expires_in_seconds=300,
+        message="Password reset verification code dispatched to your registered contact. Valid for 45 seconds.",
+        expires_in_seconds=45,
     )
 
 # 4c. Forgot Password - Verify Code and Update Password

@@ -18,7 +18,7 @@ def send_email(to_email: str, subject: str, html_content: str, text_content: str
     if resend_api_key:
         try:
             req_data = json.dumps({
-                "from": "Tax & Audit MIS <onboarding@resend.dev>",
+                "from": "Tax and Audit MIS <onboarding@resend.dev>",
                 "to": [to_email],
                 "subject": subject,
                 "html": html_content,
@@ -28,8 +28,9 @@ def send_email(to_email: str, subject: str, html_content: str, text_content: str
                 "https://api.resend.com/emails",
                 data=req_data,
                 headers={
-                    "Authorization": f"Bearer {resend_api_key.strip()}",
+                    "Authorization": f"Bearer {resend_api_key}",
                     "Content-Type": "application/json",
+                    "User-Agent": "AccountantMIS/1.0",
                 },
                 method="POST"
             )
@@ -171,7 +172,7 @@ def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: s
             
             <div class="otp-box">
                 <div class="otp-code">{otp_code}</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 6px;">Valid for 5 minutes • Do not share with anyone</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 6px;">Valid for 45 seconds • Do not share with anyone</div>
             </div>
 
             <p style="color: #64748b; font-size: 12px;">If you did not request this verification code, please ignore this email or update your password immediately.</p>
@@ -184,7 +185,7 @@ def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: s
     </html>
     """
     
-    text = f"Your {purpose} verification code for Accountant MIS is: {otp_code}. Valid for 5 minutes. Do not share this code."
+    text = f"Your {purpose} verification code for Accountant MIS is: {otp_code}. Valid for 45 seconds. Do not share this code."
     return send_email(to_email, subject, html, text)
 
 def dispatch_sms_otp(phone_number: str, otp_code: str, purpose: str = "Verification") -> bool:

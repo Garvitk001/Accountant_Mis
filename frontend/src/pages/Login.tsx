@@ -112,7 +112,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
     try {
       const data = await authApi.requestOtp(otpIdentifier.trim());
       setOtpSentData(data);
-      setCountdown(data.expires_in_seconds || 300);
+      setCountdown(data.expires_in_seconds || 45);
       setSuccessMsg(`6-Digit OTP sent successfully to ${otpIdentifier}`);
       setOtpDigits(['', '', '', '', '', '']);
       setTimeout(() => inputRefs.current[0]?.focus(), 100);
@@ -177,7 +177,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
     try {
       const data = await authApi.requestPasswordResetOtp(forgotIdentifier.trim());
       setForgotSentData(data);
-      setCountdown(data.expires_in_seconds || 300);
+      setCountdown(data.expires_in_seconds || 45);
       setSuccessMsg(`Reset verification code sent to ${forgotIdentifier}`);
       setForgotOtpDigits(['', '', '', '', '', '']);
       setTimeout(() => forgotInputRefs.current[0]?.focus(), 100);
