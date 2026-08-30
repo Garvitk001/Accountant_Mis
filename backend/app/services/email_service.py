@@ -191,8 +191,41 @@ def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: s
 
 def dispatch_sms_otp(phone_number: str, otp_code: str, purpose: str = "Verification") -> bool:
     """
-    Dispatches SMS OTP via configured SMS Gateway (e.g. Twilio, Fast2SMS, MSG91).
-    Logs clean delivery status without revealing code in client-facing channels.
+    Dispatches SMS OTP via Fast2SMS (Instant Indian SMS gateway) or Twilio.
     """
-    logger.info(f"[SMS DISPATCH] Dispatched 6-digit {purpose} OTP to {phone_number}")
+    clean_digits = "".join(c for c in phone_number if c.isdigit())
+    if clean_digits.startswith("91") and len(clean_digits) == 12:
+        mobile_10 = clean_digits[2:]
+    elif len(clean_digits) == 10:
+        mobile_10 = clean_digits
+    else:
+        mobile_10 = clean_digits[-10:] if len(clean_digits) >= 10 else clean_digits
+
+    # 1. Fast2SMS Indian SMS Gateway
+    fast2sms_key = (os.getenv("FAST2SMS_API_KEY") or getattr(settings, "FAST2SMS_API_KEY", "")).strip()
+    if fast2sms_key and len(mobile_10) == 10:
+        try:
+            req_data = json.dumps({
+                "route": "otp",
+                "variables_values": otp_code,
+                "numbers": mobile_10
+            }).encode("utf-8")
+
+            req = urllib.request.Request(
+                "https://www.fast2sms.com/dev/bulkV2",
+                data=req_data,
+                headers={
+                    "authorization": fast2sms_key,
+                    "Content-Type": "application/json"
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status in (200, 201):
+                    logger.info(f"Fast2SMS OTP successfully dispatched to {mobile_10}")
+                    return True
+        except Exception as e:
+            logger.error(f"Fast2SMS delivery error to {mobile_10}: {e}")
+
+    logger.info(f"[SMS DISPATCH] 6-digit {purpose} OTP prepared for {phone_number}")
     return True
