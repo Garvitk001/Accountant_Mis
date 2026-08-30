@@ -8,6 +8,7 @@ from app.api.v1.clients import router as clients_router
 from app.api.v1.tasks import router as tasks_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.dev_console import router as dev_router
+from app.api.v1.firms import router as firms_router
 from app.core.logging_config import setup_dev_logging
 from app.services.recurring_engine import init_default_templates
 from app.core.database import SessionLocal
@@ -44,6 +45,10 @@ def apply_schema_migrations():
                     "ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'co_manager';",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS phone VARCHAR(50);",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS city VARCHAR(100);",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS frn VARCHAR(50);",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS address VARCHAR(500);",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS email VARCHAR(255);",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS website VARCHAR(255);",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE;",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS scheduled_permanent_delete_at TIMESTAMP;",
@@ -120,6 +125,7 @@ app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(users_router, prefix=settings.API_V1_STR)
 app.include_router(clients_router, prefix=settings.API_V1_STR)
 app.include_router(tasks_router, prefix=settings.API_V1_STR)
+app.include_router(firms_router, prefix=settings.API_V1_STR)
 app.include_router(analytics_router, prefix=settings.API_V1_STR)
 app.include_router(dev_router, prefix=settings.API_V1_STR)
 

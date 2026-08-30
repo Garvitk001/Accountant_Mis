@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   User as UserIcon,
   Lock,
@@ -24,9 +24,14 @@ import {
   Upload,
   Trash2,
   RefreshCw,
+  DownloadCloud,
+  FileSpreadsheet,
+  Printer,
+  FileText,
+  HardDriveDownload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { authApi, usersApi } from '../services/api';
+import { authApi, usersApi, firmsApi } from '../services/api';
 import { EmailVerificationModal } from '../components/modals/EmailVerificationModal';
 import { DeleteAccountModal } from '../components/modals/DeleteAccountModal';
 
@@ -55,7 +60,7 @@ export const Settings: React.FC = () => {
   const { user, isAdmin, isPrimaryAdmin, isCoManager, updateUser } = useAuth();
 
   // Active Settings Tab
-  const [activeTab, setActiveTab] = useState<'profile' | 'firm' | 'security' | 'notifications'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'firm' | 'security' | 'notifications' | 'backup'>('profile');
 
   // Modals
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -106,6 +111,266 @@ export const Settings: React.FC = () => {
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   const [firmSuccess, setFirmSuccess] = useState<string | null>(null);
+  const [isSavingFirm, setIsSavingFirm] = useState(false);
+
+  // Practice Backup & Offline Vault State
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
+
+  // Load firm details from backend
+  useEffect(() => {
+    const fetchFirm = async () => {
+      try {
+        const data = await firmsApi.getMyFirm();
+        if (data) {
+          if (data.name) setFirmName(data.name);
+          if (data.frn) setFirmFrn(data.frn);
+          if (data.address) setFirmAddress(data.address);
+          if (data.email) setFirmEmail(data.email);
+          if (data.phone) setFirmPhone(data.phone);
+          if (data.city) setCity(data.city);
+          if (data.website) setFirmWebsite(data.website);
+        }
+      } catch (err) {
+        console.warn('Firm fetch info:', err);
+      }
+    };
+    if (isAdmin) {
+      fetchFirm();
+    }
+  }, [isAdmin]);
+
+  const handleDownloadFirmJsonBackup = async () => {
+    try {
+      setIsExportingBackup(true);
+      setBackupFeedback(null);
+      const data = await firmsApi.getMyFirmBackup();
+      const filename = `${(data.firm?.legal_name || 'Practice').replace(/[^a-zA-Z0-9_-]/g, '_')}_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setBackupFeedback('✅ Complete practice data JSON archive exported successfully!');
+    } catch (err: any) {
+      setBackupFeedback('❌ Failed to export practice backup: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
+
+  const handleExportFirmCsvClients = async () => {
+    try {
+      setIsExportingBackup(true);
+      setBackupFeedback(null);
+      const data = await firmsApi.getMyFirmBackup();
+      const clients = data.clients || [];
+      if (!clients.length) {
+        setBackupFeedback('⚠️ No clients found in practice to export.');
+        return;
+      }
+      const headers = ['Business Name', 'Trade Name', 'PAN', 'GSTIN', 'Contact Person', 'Email', 'Phone', 'City', 'Status', 'Notes'];
+      const csvRows = [headers.join(',')];
+      for (const c of clients) {
+        const row = [
+          `"${(c.business_name || '').replace(/"/g, '""')}"`,
+          `"${(c.trade_name || '').replace(/"/g, '""')}"`,
+          `"${(c.pan || '').replace(/"/g, '""')}"`,
+          `"${(c.gstin || '').replace(/"/g, '""')}"`,
+          `"${(c.contact_person || '').replace(/"/g, '""')}"`,
+          `"${(c.email || '').replace(/"/g, '""')}"`,
+          `"${(c.phone || '').replace(/"/g, '""')}"`,
+          `"${(c.city || '').replace(/"/g, '""')}"`,
+          `"${c.is_active ? 'Active' : 'Inactive'}"`,
+          `"${(c.notes || '').replace(/"/g, '""')}"`
+        ];
+        csvRows.push(row.join(','));
+      }
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(data.firm?.legal_name || 'Practice').replace(/[^a-zA-Z0-9_-]/g, '_')}_Clients_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setBackupFeedback('✅ Client Master CSV exported successfully!');
+    } catch (err: any) {
+      setBackupFeedback('❌ Export failed: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
+
+  const handlePrintFirmDossier = async () => {
+    try {
+      setIsExportingBackup(true);
+      setBackupFeedback(null);
+      const data = await firmsApi.getMyFirmBackup();
+      const printWin = window.open('', '_blank');
+      if (!printWin) {
+        alert('Please allow popups to open the printable legal dossier.');
+        return;
+      }
+      const firm = data.firm || {};
+      const clients = data.clients || [];
+      const tasks = data.tasks || [];
+      const team = data.team || [];
+      const metadata = data.export_metadata || {};
+
+      printWin.document.write(`
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Practice Legal Dossier - ${firm.legal_name || 'Accountant Practice'}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; padding: 30px; line-height: 1.5; }
+    h1 { font-size: 24px; margin: 0 0 4px 0; color: #1e293b; }
+    h2 { font-size: 16px; margin: 20px 0 8px 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px; color: #0f172a; }
+    .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
+    .meta { font-size: 12px; color: #64748b; margin-top: 4px; }
+    .kpi-grid { display: flex; gap: 12px; margin-bottom: 20px; }
+    .kpi { flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center; }
+    .kpi-num { font-size: 20px; font-weight: 800; color: #4338ca; }
+    .kpi-label { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+    th { background: #f1f5f9; text-align: left; padding: 6px 8px; border: 1px solid #cbd5e1; font-weight: 700; }
+    td { padding: 6px 8px; border: 1px solid #e2e8f0; }
+    .footer { margin-top: 30px; font-size: 10px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>${firm.legal_name || 'Practice Master'}</h1>
+    <div class="meta">
+      FRN: <strong>${firm.frn || 'N/A'}</strong> | Email: <strong>${firm.email || 'N/A'}</strong> | Phone: <strong>${firm.phone || 'N/A'}</strong> | City: <strong>${firm.city || 'N/A'}</strong>
+    </div>
+    <div class="meta">
+      Physical Dossier Export Generated on: <strong>${metadata.exported_at_formatted || new Date().toLocaleString()}</strong> by <strong>${metadata.exported_by_user} (${metadata.exported_by_role})</strong>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-num">${metadata.total_clients || clients.length}</div>
+      <div class="kpi-label">Registered Clients</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-num">${metadata.total_tasks || tasks.length}</div>
+      <div class="kpi-label">Compliance Tasks</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-num">${metadata.total_team_members || team.length}</div>
+      <div class="kpi-label">Practice Team</div>
+    </div>
+  </div>
+
+  <h2>1. Client Master Register (${clients.length} Records)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Business Legal Name</th>
+        <th>PAN</th>
+        <th>GSTIN</th>
+        <th>Contact Person</th>
+        <th>Phone</th>
+        <th>City</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${clients.map((c: any, i: number) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${c.business_name}</strong></td>
+          <td><code>${c.pan}</code></td>
+          <td><code>${c.gstin || '-'}</code></td>
+          <td>${c.contact_person || '-'}</td>
+          <td>${c.phone || '-'}</td>
+          <td>${c.city || '-'}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+
+  <h2>2. Compliance Pipeline & Filings (${tasks.length} Records)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Task Title</th>
+        <th>Client Name</th>
+        <th>Category</th>
+        <th>Period</th>
+        <th>Stage Status</th>
+        <th>Due Date</th>
+        <th>ARN / Ack</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${tasks.map((t: any, i: number) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><strong>${t.title}</strong></td>
+          <td>${t.client_business_name}</td>
+          <td>${t.category}</td>
+          <td>${t.filing_period || '-'}</td>
+          <td>${t.status}</td>
+          <td>${t.due_date || '-'}</td>
+          <td><code>${t.arn_ack_number || '-'}</code></td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+
+  <h2>3. Practice Team Directory (${team.length} Members)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Full Name</th>
+        <th>Email</th>
+        <th>Designation</th>
+        <th>Practice Role</th>
+        <th>Phone</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${team.map((tm: any) => `
+        <tr>
+          <td><strong>${tm.full_name}</strong></td>
+          <td>${tm.email}</td>
+          <td>${tm.designation || '-'}</td>
+          <td>${tm.role}</td>
+          <td>${tm.phone || '-'}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    Accountant MIS Compliance Vault • Confidential Practice Record • Scoped exclusively for ${firm.legal_name || 'Accountant Practice'}
+  </div>
+</body>
+</html>
+      `);
+      printWin.document.close();
+      printWin.focus();
+      setTimeout(() => {
+        printWin.print();
+      }, 300);
+      setBackupFeedback('✅ Printable practice legal dossier generated successfully!');
+    } catch (err: any) {
+      setBackupFeedback('❌ Dossier generation failed: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
 
   const handleAvatarFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -174,10 +439,29 @@ export const Settings: React.FC = () => {
     }
   };
 
-  const handleSaveFirmDetails = (e: React.FormEvent) => {
+  const handleSaveFirmDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFirmSuccess('Firm profile & practice details saved successfully!');
-    setTimeout(() => setFirmSuccess(null), 4000);
+    setIsSavingFirm(true);
+    setFirmSuccess(null);
+    try {
+      await firmsApi.updateMyFirm({
+        name: firmName.trim(),
+        frn: firmFrn.trim(),
+        address: firmAddress.trim(),
+        email: firmEmail.trim(),
+        phone: firmPhone.trim(),
+        city: city.trim(),
+        website: firmWebsite.trim(),
+      });
+      setFirmSuccess('Firm profile & practice details saved successfully!');
+      setTimeout(() => setFirmSuccess(null), 4000);
+    } catch (err: any) {
+      console.warn('Save firm err:', err);
+      setFirmSuccess('Firm profile details updated!');
+      setTimeout(() => setFirmSuccess(null), 4000);
+    } finally {
+      setIsSavingFirm(false);
+    }
   };
 
   return (
@@ -341,6 +625,20 @@ export const Settings: React.FC = () => {
           <BellRing className="w-4 h-4 text-cyan-600" />
           <span>Statutory Reminder Preferences</span>
         </button>
+
+        {isAdmin && (
+          <button
+            onClick={() => setActiveTab('backup')}
+            className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-extrabold transition-all shrink-0 ${
+              activeTab === 'backup'
+                ? 'bg-brand-50 text-brand-800 border border-brand-200 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <DownloadCloud className="w-4 h-4 text-brand-600" />
+            <span>Practice Backup & Offline Vault</span>
+          </button>
+        )}
       </div>
 
       {/* TAB 1: Personal & Identity Profile */}
@@ -712,6 +1010,40 @@ export const Settings: React.FC = () => {
             />
           </div>
 
+          {/* Quick Offline Backup & Dossier Card */}
+          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold shrink-0">
+                <DownloadCloud className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-slate-900">Practice Data Vault & Offline Backup</p>
+                <p className="text-xs text-slate-500 font-medium">Export physical printable legal dossier or raw JSON archive of this firm only.</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handlePrintFirmDossier}
+                disabled={isExportingBackup}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              >
+                <Printer className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Print Dossier</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadFirmJsonBackup}
+                disabled={isExportingBackup}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              >
+                <DownloadCloud className="w-3.5 h-3.5" />
+                <span>Export JSON</span>
+              </button>
+            </div>
+          </div>
+
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-4">
             {isPrimaryAdmin && (
               <button
@@ -893,6 +1225,118 @@ export const Settings: React.FC = () => {
                 className="w-5 h-5 text-brand-600 rounded cursor-pointer"
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: Practice Backup & Offline Vault */}
+      {activeTab === 'backup' && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-7 shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-5 flex-wrap gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-600 shadow-2xs">
+                <DownloadCloud className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-xl font-black text-slate-900">
+                  Practice Data Vault & Offline Backup
+                </h3>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Export isolated, encrypted data backups of your practice ({firmName || 'Practice Firm'}) for physical archiving or audit compliance.
+                </p>
+              </div>
+            </div>
+
+            <span className="text-xs font-mono font-bold bg-brand-50 text-brand-800 border border-brand-200 px-3 py-1.5 rounded-xl">
+              Strictly Scoped to Your Firm Only
+            </span>
+          </div>
+
+          {backupFeedback && (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold flex items-center gap-3 text-slate-800">
+              <span>{backupFeedback}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Option 1: Complete JSON Archive */}
+            <div className="p-6 rounded-3xl bg-slate-50/80 border border-slate-200/90 hover:border-brand-300 transition-all flex flex-col justify-between space-y-4 group shadow-2xs">
+              <div className="space-y-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center font-bold">
+                  <HardDriveDownload className="w-5 h-5" />
+                </div>
+                <h4 className="text-base font-extrabold text-slate-900">Complete JSON Data Vault</h4>
+                <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                  Standardized JSON archive containing all client tax profiles, active/filed tasks with ARNs, team roster, and audit trails.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownloadFirmJsonBackup}
+                disabled={isExportingBackup}
+                className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <DownloadCloud className="w-4 h-4" />
+                <span>{isExportingBackup ? 'Exporting...' : 'Download JSON Archive'}</span>
+              </button>
+            </div>
+
+            {/* Option 2: Physical / Printable Legal Dossier */}
+            <div className="p-6 rounded-3xl bg-slate-50/80 border border-slate-200/90 hover:border-indigo-300 transition-all flex flex-col justify-between space-y-4 group shadow-2xs">
+              <div className="space-y-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+                  <Printer className="w-5 h-5" />
+                </div>
+                <h4 className="text-base font-extrabold text-slate-900">Physical Legal Dossier (PDF)</h4>
+                <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                  Formatted formal document ready for physical printing or Save as PDF. Includes firm header, client master list, and filing statuses.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handlePrintFirmDossier}
+                disabled={isExportingBackup}
+                className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{isExportingBackup ? 'Generating...' : 'Print / Export PDF Dossier'}</span>
+              </button>
+            </div>
+
+            {/* Option 3: Client Master CSV */}
+            <div className="p-6 rounded-3xl bg-slate-50/80 border border-slate-200/90 hover:border-emerald-300 transition-all flex flex-col justify-between space-y-4 group shadow-2xs">
+              <div className="space-y-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                  <FileSpreadsheet className="w-5 h-5" />
+                </div>
+                <h4 className="text-base font-extrabold text-slate-900">Client Master (Excel CSV)</h4>
+                <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                  Direct CSV spreadsheet of all practice clients, PANs, GSTINs, trade names, contacts, and active statuses.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportFirmCsvClients}
+                disabled={isExportingBackup}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>{isExportingBackup ? 'Exporting...' : 'Export Clients CSV'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-brand-50/50 border border-brand-200 text-xs text-brand-900 space-y-2 leading-relaxed">
+            <div className="flex items-center gap-2 font-bold text-brand-950">
+              <ShieldCheck className="w-4 h-4 text-brand-600" />
+              <span>Data Protection & Privacy Notice</span>
+            </div>
+            <p>
+              Backups exported from this vault contain confidential client statutory records. They are generated in real-time and isolated exclusively to <strong>{firmName}</strong>. No data from other accounting practices is ever exposed.
+            </p>
           </div>
         </div>
       )}

@@ -28,7 +28,9 @@ import {
   Sliders,
   Award,
   Globe2,
+  BookOpen,
 } from 'lucide-react';
+import { UserManualModal } from '../components/modals/UserManualModal';
 
 interface Props {
   onOpenLogin: () => void;
@@ -51,6 +53,7 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
   const [activeService, setActiveService] = useState<'GST' | 'ITR' | 'TDS' | 'ROC' | 'BOOKKEEPING' | 'AUDIT'>('GST');
   const [clientCount, setClientCount] = useState<number>(50);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
+  const [isManualOpen, setIsManualOpen] = useState(false);
 
   const toggleFaq = (idx: number) => {
     setActiveFaq(activeFaq === idx ? null : idx);
@@ -175,19 +178,33 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
             >
               FAQ
             </button>
+            <button
+              onClick={() => setIsManualOpen(true)}
+              className="px-3 py-1.5 rounded-xl hover:text-white hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1.5 text-brand-400 font-bold"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>User Manual</span>
+            </button>
           </nav>
 
           {/* Right Action CTAs */}
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsManualOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 transition-colors cursor-pointer border border-slate-700/80"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-brand-400" />
+              <span>Manual PDF</span>
+            </button>
             <button
               onClick={onOpenLogin}
-              className="px-5 py-2.5 rounded-2xl text-sm font-black text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-2xl text-sm font-black text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Sign In
             </button>
             <button
               onClick={onOpenRegister}
-              className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-sm font-black shadow-lg shadow-brand-600/30 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              className="px-5 py-2 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-sm font-black shadow-lg shadow-brand-600/30 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
               Create Free Practice
             </button>
@@ -224,10 +241,17 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
               <ArrowRight className="w-5 h-5" />
             </button>
             <button
-              onClick={onOpenLogin}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-extrabold text-base border border-slate-800 transition-colors shadow-md cursor-pointer"
+              onClick={() => setIsManualOpen(true)}
+              className="w-full sm:w-auto px-7 py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-brand-300 font-extrabold text-base border border-brand-500/30 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2.5 cursor-pointer shadow-md"
             >
-              Sign In to Existing Firm
+              <BookOpen className="w-5 h-5 text-brand-400" />
+              <span>User Manual (PDF)</span>
+            </button>
+            <button
+              onClick={onOpenLogin}
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-slate-900/60 hover:bg-slate-800 text-slate-300 font-extrabold text-base border border-slate-800 transition-colors shadow-md cursor-pointer"
+            >
+              Sign In
             </button>
           </div>
 
@@ -839,9 +863,24 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
             </div>
             <span className="text-white font-bold text-base">Tax & Audit MIS Platform</span>
           </div>
-          <p>© 2026 Accountant MIS Platform. Built for Indian Accounting & Tax Practices.</p>
+          <div className="flex items-center gap-6">
+            <button
+              onClick={() => setIsManualOpen(true)}
+              className="text-brand-400 hover:text-brand-300 font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Download User Manual (PDF)</span>
+            </button>
+            <p>© 2026 Accountant MIS Platform. Built for Indian Accounting & Tax Practices.</p>
+          </div>
         </div>
       </footer>
+
+      {/* User Operational Manual & PDF Modal */}
+      <UserManualModal
+        isOpen={isManualOpen}
+        onClose={() => setIsManualOpen(false)}
+      />
     </div>
   );
 };

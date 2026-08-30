@@ -441,3 +441,40 @@ export const analyticsApi = {
     return res.data;
   },
 };
+
+// Practice Firms & Data Export
+export const firmsApi = {
+  getMyFirm: async () => {
+    const res = await apiClient.get<{
+      id: string;
+      name: string;
+      frn: string;
+      address: string;
+      email: string;
+      phone: string;
+      city: string;
+      website: string;
+      created_at?: string;
+    }>('/firms/my-firm');
+    return res.data;
+  },
+  updateMyFirm: async (data: {
+    name?: string;
+    frn?: string;
+    address?: string;
+    email?: string;
+    phone?: string;
+    city?: string;
+    website?: string;
+  }) => {
+    const res = await apiClient.put<{
+      message: string;
+      firm: any;
+    }>('/firms/my-firm', data);
+    return res.data;
+  },
+  getMyFirmBackup: async () => {
+    const res = await apiClient.get<any>('/firms/my-firm/backup');
+    return res.data;
+  },
+};
