@@ -212,6 +212,13 @@ export const authApi = {
     const res = await apiClient.get<User>('/auth/me');
     return res.data;
   },
+  logout: async () => {
+    try {
+      await apiClient.post('/auth/logout');
+    } catch (err) {
+      console.warn('Logout notification error:', err);
+    }
+  },
   getAuditLogs: async () => {
     const res = await apiClient.get<AuditLogItem[]>('/auth/audit-logs');
     return res.data;

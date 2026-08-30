@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import func, text
+from sqlalchemy import func, text, or_
 
 from app.core.database import get_db, engine
 from app.core.logging_config import get_recent_logs, record_custom_dev_log
@@ -178,12 +178,119 @@ def get_developer_logs(
         "logs": logs
     }
 
+@router.get("/login-logs")
+def get_user_login_logs(
+    firm_id: Optional[str] = None,
+    role: Optional[str] = None,
+    event_category: Optional[str] = None, # 'ALL', 'LOGIN', 'LOGOUT', 'FAILED'
+    search: Optional[str] = None,
+    limit: int = Query(default=250, le=500),
+    db: Session = Depends(get_db)
+):
+    """
+    Returns complete multi-tenant authentication logs (Login, Logout, Failed Attempts)
+    with firm-wise filtering, role filtering, search, and aggregate metrics.
+    """
+    query = (
+        db.query(AuditLog)
+        .outerjoin(User, AuditLog.user_id == User.id)
+        .outerjoin(Firm, User.firm_id == Firm.id)
+    )
+
+    auth_types = [
+        "LOGIN_SUCCESS",
+        "OTP_LOGIN_SUCCESS",
+        "PHONE_LOGIN_SUCCESS",
+        "LOGOUT",
+        "LOGIN_FAILED",
+        "PHONE_LOGIN_FAILED",
+        "OTP_BRUTE_FORCE_BLOCKED",
+        "FORGOT_PASSWORD_SUCCESS",
+        "EMAIL_VERIFIED",
+    ]
+
+    # Event category filtering
+    if event_category == "LOGIN":
+        query = query.filter(AuditLog.event_type.in_(["LOGIN_SUCCESS", "OTP_LOGIN_SUCCESS", "PHONE_LOGIN_SUCCESS"]))
+    elif event_category == "LOGOUT":
+        query = query.filter(AuditLog.event_type == "LOGOUT")
+    elif event_category == "FAILED":
+        query = query.filter(AuditLog.event_type.in_(["LOGIN_FAILED", "PHONE_LOGIN_FAILED", "OTP_BRUTE_FORCE_BLOCKED"]))
+    else:
+        query = query.filter(AuditLog.event_type.in_(auth_types))
+
+    if firm_id:
+        query = query.filter(User.firm_id == firm_id)
+
+    if role:
+        query = query.filter(User.role == role)
+
+    if search:
+        s = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                User.full_name.ilike(s),
+                User.email.ilike(s),
+                AuditLog.description.ilike(s),
+                AuditLog.ip_address.ilike(s),
+            )
+        )
+
+    all_logs = query.order_by(AuditLog.created_at.desc()).limit(limit).all()
+
+    # Calculate overall aggregates across all auth events
+    total_logins = db.query(AuditLog).filter(
+        AuditLog.event_type.in_(["LOGIN_SUCCESS", "OTP_LOGIN_SUCCESS", "PHONE_LOGIN_SUCCESS"])
+    ).count()
+
+    total_logouts = db.query(AuditLog).filter(
+        AuditLog.event_type == "LOGOUT"
+    ).count()
+
+    total_failed = db.query(AuditLog).filter(
+        AuditLog.event_type.in_(["LOGIN_FAILED", "PHONE_LOGIN_FAILED", "OTP_BRUTE_FORCE_BLOCKED"])
+    ).count()
+
+    # Firms list for dropdown
+    firms = db.query(Firm).order_by(Firm.name.asc()).all()
+    firm_list = [{"id": f.id, "name": f.name} for f in firms]
+
+    # Format events
+    log_items = []
+    for l in all_logs:
+        u = l.user
+        firm_name = u.firm.name if u and u.firm else ("Master Practice" if u else "Unauthenticated")
+        log_items.append({
+            "id": l.id,
+            "user_id": l.user_id,
+            "user_name": u.full_name if u else "Unknown User / Visitor",
+            "user_email": u.email if u else "N/A",
+            "user_role": u.role.value.upper() if u else "VISITOR",
+            "firm_id": u.firm_id if u else None,
+            "firm_name": firm_name,
+            "event_type": l.event_type,
+            "description": l.description,
+            "ip_address": l.ip_address or "127.0.0.1 (Localhost)",
+            "user_agent": l.user_agent or "Standard Web Client",
+            "timestamp": l.created_at.isoformat() if l.created_at else datetime.now(timezone.utc).isoformat(),
+        })
+
+    return {
+        "metrics": {
+            "total_logins": total_logins,
+            "total_logouts": total_logouts,
+            "total_failed": total_failed,
+            "total_records": len(log_items),
+        },
+        "firms": firm_list,
+        "logs": log_items,
+    }
+
 @router.get("/sessions-and-security")
 def get_sessions_and_security(db: Session = Depends(get_db)):
     """
     Fetch active users, login records, logout timestamps, and security alert events.
     """
-    # Recent logins and security events from AuditLog
     activity_logs = (
         db.query(AuditLog)
         .order_by(AuditLog.created_at.desc())
@@ -196,7 +303,8 @@ def get_sessions_and_security(db: Session = Depends(get_db)):
             "id": l.id,
             "timestamp": l.created_at.isoformat() if l.created_at else datetime.now(timezone.utc).isoformat(),
             "user_id": l.user_id,
-            "action": l.action,
+            "action": l.event_type,
+            "event_type": l.event_type,
             "description": l.description,
             "ip_address": l.ip_address or "127.0.0.1 (Localhost)",
             "user_agent": l.user_agent or "Standard Web Client",
@@ -204,7 +312,6 @@ def get_sessions_and_security(db: Session = Depends(get_db)):
         for l in activity_logs
     ]
 
-    # Active Registered Users
     users = db.query(User).all()
     user_list = [
         {
@@ -216,13 +323,14 @@ def get_sessions_and_security(db: Session = Depends(get_db)):
             "city": u.city,
             "designation": u.designation,
             "is_active": u.is_active,
+            "is_email_verified": u.is_email_verified,
             "created_at": u.created_at.isoformat() if u.created_at else None,
             "firm_id": u.firm_id,
+            "firm_name": u.firm.name if u.firm else "Master Practice",
         }
         for u in users
     ]
 
-    # Security events
     security_events = [
         {
             "id": "sec_01",
@@ -242,7 +350,14 @@ def get_sessions_and_security(db: Session = Depends(get_db)):
             "id": "sec_03",
             "type": "password_encryption",
             "level": "INFO",
-            "message": "bcrypt 12-round salted hashing active on all passwords and OTP credentials.",
+            "message": "Argon2 / bcrypt multi-round salted hashing active on all passwords and OTP credentials.",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        },
+        {
+            "id": "sec_04",
+            "type": "email_verification_barrier",
+            "level": "INFO",
+            "message": "Mandatory Email 6-digit OTP verification enforced for practice admins and team members before compliance mutations.",
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
     ]

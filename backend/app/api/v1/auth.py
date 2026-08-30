@@ -775,3 +775,16 @@ def get_audit_logs(
 ):
     logs = db.query(AuditLog).order_by(desc(AuditLog.created_at)).limit(limit).all()
     return logs
+
+# 8. User Logout Event Recording
+@router.post("/logout")
+def logout_endpoint(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    firm_name = current_user.firm.name if current_user.firm else "Tax & Audit Practice"
+    log_security_event(
+        db, "LOGOUT", f"User {current_user.full_name} ({current_user.role.value.upper()}) logged out of {firm_name}", user_id=current_user.id, request=request
+    )
+    return {"status": "success", "message": "Successfully logged out and session audit recorded."}

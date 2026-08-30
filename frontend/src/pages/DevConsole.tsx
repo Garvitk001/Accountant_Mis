@@ -24,6 +24,15 @@ import {
   FileCode,
   ArrowLeft,
   Key,
+  LogIn,
+  LogOut,
+  UserCheck,
+  Users,
+  ShieldAlert,
+  Filter,
+  RotateCcw,
+  FileText,
+  Radio,
 } from 'lucide-react';
 import {
   devApi,
@@ -33,6 +42,8 @@ import {
   IntegrityScanResponse,
   BackupCatalogResponse,
   EngineStatusResponse,
+  LoginLogsResponse,
+  LoginLogEntry,
 } from '../services/devApi';
 import { formatIST, formatRelativeTime } from '../utils/dateUtils';
 
@@ -41,7 +52,7 @@ interface Props {
 }
 
 export const DevConsole: React.FC<Props> = ({ onExit }) => {
-  const [activeTab, setActiveTab] = useState<'metrics' | 'logs' | 'security' | 'firms' | 'integrity' | 'backups' | 'engine'>('metrics');
+  const [activeTab, setActiveTab] = useState<'metrics' | 'login_logs' | 'logs' | 'security' | 'firms' | 'integrity' | 'backups' | 'engine'>('login_logs');
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
     return sessionStorage.getItem('dev_console_unlocked') === 'true';
   });
@@ -62,6 +73,13 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
   const [backupCatalog, setBackupCatalog] = useState<BackupCatalogResponse | null>(null);
   const [engineStatus, setEngineStatus] = useState<EngineStatusResponse | null>(null);
 
+  // Login & Session Logs state
+  const [loginLogsData, setLoginLogsData] = useState<LoginLogsResponse | null>(null);
+  const [loginFirmFilter, setLoginFirmFilter] = useState<string>('');
+  const [loginRoleFilter, setLoginRoleFilter] = useState<string>('');
+  const [loginEventFilter, setLoginEventFilter] = useState<string>('ALL');
+  const [loginSearchQuery, setLoginSearchQuery] = useState<string>('');
+
   const [isLoading, setIsLoading] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [customPeriod, setCustomPeriod] = useState('2026-08');
@@ -70,7 +88,15 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
     if (!isUnlocked) return;
     setIsLoading(true);
     try {
-      if (activeTab === 'metrics') {
+      if (activeTab === 'login_logs') {
+        const data = await devApi.getLoginLogs({
+          firm_id: loginFirmFilter || undefined,
+          role: loginRoleFilter || undefined,
+          event_category: loginEventFilter !== 'ALL' ? loginEventFilter : undefined,
+          search: loginSearchQuery.trim() || undefined,
+        });
+        setLoginLogsData(data);
+      } else if (activeTab === 'metrics') {
         const data = await devApi.getMetrics();
         setMetrics(data);
       } else if (activeTab === 'logs') {
@@ -101,7 +127,7 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
 
   useEffect(() => {
     fetchCurrentTabData();
-  }, [activeTab, isUnlocked, logLevel]);
+  }, [activeTab, isUnlocked, logLevel, loginFirmFilter, loginRoleFilter, loginEventFilter]);
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -285,6 +311,7 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
           </div>
 
           {[
+            { id: 'login_logs', label: 'User Login & Logout Logs', icon: LogIn, badge: loginLogsData?.metrics.total_records ? `${loginLogsData.metrics.total_records}` : undefined },
             { id: 'metrics', label: 'Telemetry & Gauges', icon: Activity, badge: 'Live' },
             { id: 'firms', label: 'Firms & Practice Admins', icon: Layers, badge: firmsData.length ? `${firmsData.length}` : undefined },
             { id: 'logs', label: 'Log Stream & Traces', icon: Terminal, badge: logs.length ? `${logs.length}` : undefined },
@@ -322,6 +349,270 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
 
         {/* Center Active Panel Area */}
         <main className="flex-1 p-6 overflow-y-auto space-y-6">
+          {/* TAB 0: USER LOGIN & LOGOUT AUDIT STREAM */}
+          {activeTab === 'login_logs' && (
+            <div className="space-y-6">
+              {/* Header */}
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <LogIn className="w-5 h-5 text-emerald-400" />
+                    <h2 className="text-lg font-black text-white">User Login & Logout Audit Stream</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    Real-time authentication sessions, role classifications, IP logging, and multi-tenant practice isolation.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-3 py-1.5 rounded-xl border border-emerald-800 flex items-center gap-1.5">
+                    <Radio className="w-3.5 h-3.5 animate-pulse text-emerald-400" />
+                    <span>Live Auth Stream (IST)</span>
+                  </span>
+                  <button
+                    onClick={fetchCurrentTabData}
+                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors border border-slate-700 cursor-pointer"
+                    title="Refresh Session Logs"
+                  >
+                    <RotateCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* 4 Aggregate Metrics Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
+                <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl flex items-center justify-between shadow-xs">
+                  <div>
+                    <p className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">Total Logins</p>
+                    <p className="text-2xl font-black text-emerald-400 mt-1">
+                      {loginLogsData?.metrics.total_logins ?? 0}
+                    </p>
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <LogIn className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl flex items-center justify-between shadow-xs">
+                  <div>
+                    <p className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">Total Logouts</p>
+                    <p className="text-2xl font-black text-indigo-400 mt-1">
+                      {loginLogsData?.metrics.total_logouts ?? 0}
+                    </p>
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                    <LogOut className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl flex items-center justify-between shadow-xs">
+                  <div>
+                    <p className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">Failed Attempts</p>
+                    <p className="text-2xl font-black text-rose-400 mt-1">
+                      {loginLogsData?.metrics.total_failed ?? 0}
+                    </p>
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                    <ShieldAlert className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl flex items-center justify-between shadow-xs">
+                  <div>
+                    <p className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">Records in View</p>
+                    <p className="text-2xl font-black text-cyan-400 mt-1">
+                      {loginLogsData?.metrics.total_records ?? 0}
+                    </p>
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                    <Users className="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Filter Controls Bar */}
+              <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl space-y-3 shadow-xs">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex-1 min-w-[260px] relative">
+                    <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={loginSearchQuery}
+                      onChange={(e) => setLoginSearchQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && fetchCurrentTabData()}
+                      placeholder="Search name, email, IP address, description..."
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+
+                  {/* Event Category Pills */}
+                  <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-mono font-bold">
+                    {[
+                      { id: 'ALL', label: 'All Events' },
+                      { id: 'LOGIN', label: 'Logins Only' },
+                      { id: 'LOGOUT', label: 'Logouts Only' },
+                      { id: 'FAILED', label: 'Failed Attempts' },
+                    ].map((btn) => (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        onClick={() => setLoginEventFilter(btn.id)}
+                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                          loginEventFilter === btn.id
+                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-black'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginFirmFilter('');
+                      setLoginRoleFilter('');
+                      setLoginEventFilter('ALL');
+                      setLoginSearchQuery('');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                </div>
+
+                {/* Dropdowns Row: Firm Wise & Role Wise */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs font-mono">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 mb-1 uppercase">
+                      Filter Practice Firm:
+                    </label>
+                    <select
+                      value={loginFirmFilter}
+                      onChange={(e) => setLoginFirmFilter(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 font-bold focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="">All Practice Firms (Global Multi-Tenant)</option>
+                      {loginLogsData?.firms.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 mb-1 uppercase">
+                      Filter User Role:
+                    </label>
+                    <select
+                      value={loginRoleFilter}
+                      onChange={(e) => setLoginRoleFilter(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 font-bold focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="">All User Roles (Admins & Staff)</option>
+                      <option value="admin">Admin / Practice Lead</option>
+                      <option value="staff">Staff / Tax Associate</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Login/Logout Log Entries Feed */}
+              <div className="space-y-3">
+                {loginLogsData?.logs.length === 0 ? (
+                  <div className="p-12 text-center bg-slate-900/50 border border-slate-800 rounded-3xl text-xs font-mono text-slate-500 space-y-2">
+                    <UserCheck className="w-8 h-8 mx-auto text-slate-600 opacity-60" />
+                    <p>No authentication or session records found matching your filters.</p>
+                  </div>
+                ) : (
+                  loginLogsData?.logs.map((item) => {
+                    const isLogin = item.event_type.includes('LOGIN_SUCCESS');
+                    const isLogout = item.event_type === 'LOGOUT';
+                    const isFailed = item.event_type.includes('FAILED') || item.event_type.includes('BLOCKED');
+                    const isOtp = item.event_type.includes('OTP');
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-4 bg-slate-900/80 border border-slate-800/90 hover:border-slate-700 rounded-2xl transition-all font-mono space-y-2 text-xs"
+                      >
+                        {/* Top row */}
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                          <div className="flex items-center gap-3">
+                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm ${
+                              isLogin
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                                : isLogout
+                                ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/30'
+                                : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
+                            }`}>
+                              {item.user_name.charAt(0) || 'U'}
+                            </div>
+
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-extrabold text-white text-sm">{item.user_name}</span>
+                                <span className={`text-[10px] font-bold px-2 py-0.2 rounded ${
+                                  item.user_role === 'ADMIN'
+                                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                                    : item.user_role === 'STAFF'
+                                    ? 'bg-blue-950 text-blue-300 border border-blue-800'
+                                    : 'bg-slate-800 text-slate-400'
+                                }`}>
+                                  {item.user_role}
+                                </span>
+                              </div>
+                              <p className="text-slate-400 text-[11px]">{item.user_email}</p>
+                            </div>
+                          </div>
+
+                          {/* Event Badge & Timestamp */}
+                          <div className="flex items-center gap-3 text-right">
+                            <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border uppercase tracking-wider ${
+                              isLogin
+                                ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800'
+                                : isLogout
+                                ? 'bg-indigo-950/80 text-indigo-400 border-indigo-800'
+                                : isFailed
+                                ? 'bg-rose-950/80 text-rose-400 border-rose-800'
+                                : 'bg-amber-950/80 text-amber-400 border-amber-800'
+                            }`}>
+                              {item.event_type.replace(/_/g, ' ')}
+                            </span>
+
+                            <div className="text-[11px] text-slate-400 hidden sm:block">
+                              <p className="font-bold text-slate-200">{formatIST(item.timestamp)}</p>
+                              <p className="text-[10px] text-slate-500">({formatRelativeTime(item.timestamp)})</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Description & Metadata row */}
+                        <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between gap-4 flex-wrap text-[11px]">
+                          <p className="text-slate-300 flex-1 min-w-[240px]">
+                            {item.description}
+                          </p>
+
+                          <div className="flex items-center gap-2 text-slate-500 text-[10px]">
+                            <span className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-slate-400">
+                              Firm: <strong className="text-slate-200">{item.firm_name}</strong>
+                            </span>
+                            <span className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-slate-400">
+                              IP: {item.ip_address}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
           {/* TAB 1: TELEMETRY & RESOURCE GAUGES */}
           {activeTab === 'metrics' && (
             <div className="space-y-6">

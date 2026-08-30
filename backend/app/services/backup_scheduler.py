@@ -20,57 +20,134 @@ def compute_file_sha256(file_path: Path) -> str:
             hasher.update(chunk)
     return hasher.hexdigest()
 
+import json
+from app.core.database import SessionLocal
+from app.models.firm import Firm
+from app.models.user import User
+from app.models.client import Client
+from app.models.task import Task
+from app.models.remark import TaskRemark
+from app.models.audit import AuditLog
+from app.models.template import ComplianceTemplate
+
 def create_database_snapshot(tag: str = "manual") -> Dict[str, Any]:
     """
-    Creates an atomic, timestamped, gzip-compressed snapshot of the SQLite database.
+    Creates an atomic, timestamped, gzip-compressed snapshot of SQLite or PostgreSQL database.
     """
     ensure_backup_dir()
 
-    if not DATABASE_PATH.exists():
-        raise FileNotFoundError(f"Database file not found at {DATABASE_PATH}")
-
     now = datetime.now(timezone.utc)
     timestamp_str = now.strftime("%Y%m%d_%H%M%S")
-    backup_filename = f"backup_accountant_mis_{timestamp_str}_{tag}.sqlite.bak.gz"
-    dest_path = BACKUP_DIR / backup_filename
-    temp_raw_path = BACKUP_DIR / f"temp_{timestamp_str}.sqlite"
 
-    try:
-        # Atomic SQLite backup using sqlite3.Connection.backup
-        src_conn = sqlite3.connect(DATABASE_PATH)
-        dst_conn = sqlite3.connect(temp_raw_path)
-        with dst_conn:
-            src_conn.backup(dst_conn, pages=100)
-        dst_conn.close()
-        src_conn.close()
+    if DATABASE_PATH.exists():
+        backup_filename = f"backup_accountant_mis_{timestamp_str}_{tag}.sqlite.bak.gz"
+        dest_path = BACKUP_DIR / backup_filename
+        temp_raw_path = BACKUP_DIR / f"temp_{timestamp_str}.sqlite"
 
-        # Compress into gzip archive
-        with open(temp_raw_path, "rb") as f_in:
-            with gzip.open(dest_path, "wb") as f_out:
-                shutil.copyfileobj(f_in, f_out)
+        try:
+            # Atomic SQLite backup using sqlite3.Connection.backup
+            src_conn = sqlite3.connect(DATABASE_PATH)
+            dst_conn = sqlite3.connect(temp_raw_path)
+            with dst_conn:
+                src_conn.backup(dst_conn, pages=100)
+            dst_conn.close()
+            src_conn.close()
 
-        # Cleanup temp raw file
-        if temp_raw_path.exists():
-            temp_raw_path.unlink()
+            # Compress into gzip archive
+            with open(temp_raw_path, "rb") as f_in:
+                with gzip.open(dest_path, "wb") as f_out:
+                    shutil.copyfileobj(f_in, f_out)
 
-        # Calculate metrics
-        size_bytes = dest_path.stat().st_size
-        checksum = compute_file_sha256(dest_path)
+            # Cleanup temp raw file
+            if temp_raw_path.exists():
+                temp_raw_path.unlink()
 
-        return {
-            "filename": backup_filename,
-            "path": str(dest_path),
-            "size_bytes": size_bytes,
-            "size_formatted": f"{size_bytes / 1024:.1f} KB" if size_bytes < 1024 * 1024 else f"{size_bytes / (1024 * 1024):.2f} MB",
-            "checksum_sha256": checksum,
-            "created_at": now.isoformat(),
-            "tag": tag,
-            "status": "success"
-        }
-    except Exception as e:
-        if temp_raw_path.exists():
-            temp_raw_path.unlink()
-        raise RuntimeError(f"Database backup failed: {str(e)}")
+            size_bytes = dest_path.stat().st_size
+            checksum = compute_file_sha256(dest_path)
+
+            return {
+                "filename": backup_filename,
+                "path": str(dest_path),
+                "size_bytes": size_bytes,
+                "size_formatted": f"{size_bytes / 1024:.1f} KB" if size_bytes < 1024 * 1024 else f"{size_bytes / (1024 * 1024):.2f} MB",
+                "checksum_sha256": checksum,
+                "created_at": now.isoformat(),
+                "tag": tag,
+                "engine": "SQLite Atomic Backup",
+                "status": "success"
+            }
+        except Exception as e:
+            if temp_raw_path.exists():
+                temp_raw_path.unlink()
+            raise RuntimeError(f"Database backup failed: {str(e)}")
+    else:
+        # PostgreSQL / SQLAlchemy Multi-table JSON Dump
+        backup_filename = f"backup_accountant_mis_{timestamp_str}_{tag}.json.gz"
+        dest_path = BACKUP_DIR / backup_filename
+
+        try:
+            db = SessionLocal()
+            try:
+                firms = [f.__dict__ for f in db.query(Firm).all()]
+                users = [u.__dict__ for u in db.query(User).all()]
+                clients = [c.__dict__ for c in db.query(Client).all()]
+                tasks = [t.__dict__ for t in db.query(Task).all()]
+                remarks = [r.__dict__ for r in db.query(TaskRemark).all()]
+                templates = [tp.__dict__ for tp in db.query(ComplianceTemplate).all()]
+                audits = [a.__dict__ for a in db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(1000).all()]
+
+                # Clean SQLAlchemy state
+                for dataset in [firms, users, clients, tasks, remarks, templates, audits]:
+                    for item in dataset:
+                        item.pop("_sa_instance_state", None)
+                        for k, v in item.items():
+                            if isinstance(v, (datetime, Path)):
+                                item[k] = str(v)
+                            elif hasattr(v, 'value'):
+                                item[k] = v.value
+
+                export_data = {
+                    "version": "1.0",
+                    "exported_at": now.isoformat(),
+                    "engine": "PostgreSQL",
+                    "tag": tag,
+                    "firms_count": len(firms),
+                    "users_count": len(users),
+                    "clients_count": len(clients),
+                    "tasks_count": len(tasks),
+                    "data": {
+                        "firms": firms,
+                        "users": users,
+                        "clients": clients,
+                        "tasks": tasks,
+                        "remarks": remarks,
+                        "templates": templates,
+                        "audits": audits,
+                    }
+                }
+
+                json_str = json.dumps(export_data, indent=2)
+                with gzip.open(dest_path, "wt", encoding="utf-8") as f_out:
+                    f_out.write(json_str)
+
+                size_bytes = dest_path.stat().st_size
+                checksum = compute_file_sha256(dest_path)
+
+                return {
+                    "filename": backup_filename,
+                    "path": str(dest_path),
+                    "size_bytes": size_bytes,
+                    "size_formatted": f"{size_bytes / 1024:.1f} KB" if size_bytes < 1024 * 1024 else f"{size_bytes / (1024 * 1024):.2f} MB",
+                    "checksum_sha256": checksum,
+                    "created_at": now.isoformat(),
+                    "tag": tag,
+                    "engine": "PostgreSQL Enterprise JSON Snapshot",
+                    "status": "success"
+                }
+            finally:
+                db.close()
+        except Exception as e:
+            raise RuntimeError(f"Database snapshot export failed: {str(e)}")
 
 def list_backups() -> List[Dict[str, Any]]:
     """
@@ -79,10 +156,7 @@ def list_backups() -> List[Dict[str, Any]]:
     ensure_backup_dir()
     backups = []
 
-    for file_path in BACKUP_DIR.glob("*.sqlite.bak*"):
-        if file_path.name.startswith("temp_"):
-            continue
-
+    for file_path in BACKUP_DIR.glob("backup_accountant_mis_*.bak.gz*"):
         stat = file_path.stat()
         size_bytes = stat.st_size
         size_formatted = f"{size_bytes / 1024:.1f} KB" if size_bytes < 1024 * 1024 else f"{size_bytes / (1024 * 1024):.2f} MB"
@@ -93,7 +167,23 @@ def list_backups() -> List[Dict[str, Any]]:
             "size_bytes": size_bytes,
             "size_formatted": size_formatted,
             "created_at": created_time,
-            "is_compressed": file_path.name.endswith(".gz"),
+            "is_compressed": True,
+            "type": "SQLite Snapshot" if "sqlite" in file_path.name else "Database Backup"
+        })
+
+    for file_path in BACKUP_DIR.glob("backup_accountant_mis_*.json.gz*"):
+        stat = file_path.stat()
+        size_bytes = stat.st_size
+        size_formatted = f"{size_bytes / 1024:.1f} KB" if size_bytes < 1024 * 1024 else f"{size_bytes / (1024 * 1024):.2f} MB"
+        created_time = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()
+
+        backups.append({
+            "filename": file_path.name,
+            "size_bytes": size_bytes,
+            "size_formatted": size_formatted,
+            "created_at": created_time,
+            "is_compressed": True,
+            "type": "PostgreSQL JSON Snapshot"
         })
 
     # Sort newest first

@@ -153,9 +153,45 @@ export interface EngineStatusResponse {
   next_scheduled_run: string;
 }
 
+export interface LoginLogEntry {
+  id: string;
+  user_id?: string | null;
+  user_name: string;
+  user_email: string;
+  user_role: string;
+  firm_id?: string | null;
+  firm_name: string;
+  event_type: string;
+  description: string;
+  ip_address: string;
+  user_agent: string;
+  timestamp: string;
+}
+
+export interface LoginLogsResponse {
+  metrics: {
+    total_logins: number;
+    total_logouts: number;
+    total_failed: number;
+    total_records: number;
+  };
+  firms: Array<{ id: string; name: string }>;
+  logs: LoginLogEntry[];
+}
+
 export const devApi = {
   getMetrics: async (): Promise<SystemMetrics> => {
     const res = await apiClient.get<SystemMetrics>('/dev/metrics');
+    return res.data;
+  },
+  getLoginLogs: async (params?: {
+    firm_id?: string;
+    role?: string;
+    event_category?: string;
+    search?: string;
+    limit?: number;
+  }): Promise<LoginLogsResponse> => {
+    const res = await apiClient.get<LoginLogsResponse>('/dev/login-logs', { params });
     return res.data;
   },
   getLogs: async (level = 'ALL', search?: string, limit = 150): Promise<DevLogsResponse> => {
