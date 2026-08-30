@@ -1,5 +1,7 @@
 import os
 import smtplib
+import json
+import urllib.request
 import logging
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -9,9 +11,36 @@ logger = logging.getLogger("app.email_service")
 
 def send_email(to_email: str, subject: str, html_content: str, text_content: str = "") -> bool:
     """
-    Sends an email using configured SMTP settings.
-    Falls back gracefully and logs warning if SMTP is not configured or fails.
+    Sends an email using Resend API (if configured) or standard SMTP settings.
+    Falls back gracefully to simulated delivery if no mail credentials are provided.
     """
+    resend_api_key = os.getenv("RESEND_API_KEY")
+    if resend_api_key:
+        try:
+            req_data = json.dumps({
+                "from": "Tax & Audit MIS <onboarding@resend.dev>",
+                "to": [to_email],
+                "subject": subject,
+                "html": html_content,
+            }).encode("utf-8")
+
+            req = urllib.request.Request(
+                "https://api.resend.com/emails",
+                data=req_data,
+                headers={
+                    "Authorization": f"Bearer {resend_api_key.strip()}",
+                    "Content-Type": "application/json",
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status in (200, 201):
+                    logger.info(f"Resend API email successfully delivered to {to_email}")
+                    return True
+        except Exception as e:
+            logger.error(f"Resend API email delivery error to {to_email}: {e}")
+
+    # Standard SMTP Dispatch fallback
     smtp_host = os.getenv("SMTP_HOST") or getattr(settings, "SMTP_HOST", None)
     smtp_port = int(os.getenv("SMTP_PORT") or getattr(settings, "SMTP_PORT", 587))
     smtp_user = os.getenv("SMTP_USER") or getattr(settings, "SMTP_USER", None)
