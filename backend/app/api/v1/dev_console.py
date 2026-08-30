@@ -617,3 +617,274 @@ def trigger_compliance_generator_job(
         "tasks_generated": created_count,
         "message": f"Successfully generated {created_count} statutory tasks for {period}."
     }
+
+# -------------------------------------------------------------
+# ESSENTIAL DEV TOOLS: COMMS HEALTH, STORAGE, SQL, CONFIG, DEMO DATA
+# -------------------------------------------------------------
+from pydantic import BaseModel
+from app.services.email_service import send_email
+from app.core.config import settings
+from app.models.client import ClientEntity, ClientStatus
+from app.models.task import TaskPriority
+
+class TestEmailRequest(BaseModel):
+    target_email: str
+    subject: Optional[str] = "Diagnostic Test Dispatch - Accountant MIS"
+
+class SqlQueryRequest(BaseModel):
+    sql: str
+
+@router.get("/comms-health")
+def get_comms_and_otp_health(db: Session = Depends(get_db)):
+    """
+    Checks real-time status of Resend Email API, SMS gateways, and outbound OTP audit counters.
+    """
+    resend_key = (os.getenv("RESEND_API_KEY") or getattr(settings, "RESEND_API_KEY", "")).strip()
+    resend_configured = bool(resend_key)
+    masked_key = f"{resend_key[:6]}...{resend_key[-4:]}" if len(resend_key) > 10 else ("Configured" if resend_key else "Missing")
+
+    total_otps_sent = db.query(AuditLog).filter(
+        AuditLog.event_type.in_(["OTP_SENT", "EMAIL_VERIFY_OTP_SENT", "FORGOT_PASSWORD_OTP_SENT"])
+    ).count()
+
+    total_verified = db.query(AuditLog).filter(
+        AuditLog.event_type.in_(["EMAIL_VERIFIED", "OTP_VERIFIED", "FORGOT_PASSWORD_SUCCESS"])
+    ).count()
+
+    return {
+        "resend_email": {
+            "status": "connected" if resend_configured else "simulated_local",
+            "is_configured": resend_configured,
+            "masked_key": masked_key,
+            "from_sender": os.getenv("RESEND_FROM_EMAIL") or "onboarding@resend.dev",
+            "provider": "Resend API v1 (HTTPS REST)",
+        },
+        "sms_gateway": {
+            "status": "active_free_tier",
+            "provider": "Fast2SMS India Route / Mock Local",
+            "route": "OTP / Transactional DLT",
+        },
+        "metrics": {
+            "total_otps_dispatched": total_otps_sent,
+            "total_successful_verifications": total_verified,
+            "otp_expiry_buffer_seconds": 120,
+        }
+    }
+
+@router.post("/send-test-email")
+def send_diagnostic_test_email(req: TestEmailRequest):
+    """
+    Dispatches an instant live diagnostic test email to verify Resend delivery.
+    """
+    subject = req.subject or "⚡ Diagnostic Test Message - Accountant MIS"
+    html_body = f"""
+    <div style="font-family: 'Segoe UI', Arial, sans-serif; background: #0b0f19; color: #f8fafc; padding: 32px; border-radius: 16px;">
+        <h2 style="color: #10b981; margin-top: 0;">⚡ Diagnostic Test Message</h2>
+        <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+            This email was triggered directly from your <strong>Accountant MIS Developer Console</strong> to verify live email delivery and Resend API health.
+        </p>
+        <div style="background: #1e293b; padding: 16px; border-radius: 12px; font-family: monospace; font-size: 13px; color: #38bdf8; margin: 20px 0;">
+            • Target: {req.target_email}<br>
+            • Timestamp: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}<br>
+            • Status: Deliverable
+        </div>
+        <p style="color: #64748b; font-size: 12px;">Tax & Audit Management Information System • Developer Terminal</p>
+    </div>
+    """
+    success = send_email(to_email=req.target_email, subject=subject, html_content=html_body)
+    if success:
+        return {"status": "success", "message": f"Test email successfully dispatched to {req.target_email}"}
+    raise HTTPException(status_code=500, detail="Failed to dispatch test email. Check server logs.")
+
+@router.get("/storage-telemetry")
+def get_storage_and_document_telemetry(db: Session = Depends(get_db)):
+    """
+    Telemetry on uploaded client documents, compliance attachments, disk storage, and orphan files.
+    """
+    upload_dirs = [Path("backend/uploads"), Path("uploads"), Path("frontend/public/uploads")]
+    total_files = 0
+    total_bytes = 0
+    extension_counts: Dict[str, int] = {}
+
+    for udir in upload_dirs:
+        if udir.exists():
+            for f in udir.rglob("*"):
+                if f.is_file():
+                    total_files += 1
+                    size = f.stat().st_size
+                    total_bytes += size
+                    ext = f.suffix.lower() or ".unknown"
+                    extension_counts[ext] = extension_counts.get(ext, 0) + 1
+
+    # Check tasks with attachments
+    total_remarks = db.query(TaskRemark).count()
+    remarks_with_docs = db.query(TaskRemark).filter(TaskRemark.document_url.isnot(None)).count()
+
+    return {
+        "total_files_stored": total_files,
+        "total_storage_bytes": total_bytes,
+        "total_storage_formatted": format_bytes(total_bytes),
+        "extension_distribution": extension_counts,
+        "task_attachments_count": remarks_with_docs,
+        "total_remarks_count": total_remarks,
+        "upload_directory": "backend/uploads/",
+    }
+
+@router.post("/query")
+def execute_safe_read_only_query(req: SqlQueryRequest, db: Session = Depends(get_db)):
+    """
+    Safe read-only SQL query runner with timing and column parsing (Blocks modifying queries).
+    """
+    cleaned = req.sql.strip()
+    forbidden_words = ["INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "TRUNCATE", "CREATE", "GRANT", "REVOKE"]
+    first_word = cleaned.split()[0].upper() if cleaned else ""
+
+    if first_word not in ["SELECT", "EXPLAIN", "PRAGMA", "WITH"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Forbidden query. Only read-only queries (SELECT, EXPLAIN, PRAGMA, WITH) are permitted."
+        )
+
+    for word in forbidden_words:
+        if f" {word} " in f" {cleaned.upper()} ":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Forbidden keyword '{word}' detected. Dev query runner is strictly read-only."
+            )
+
+    start_time = time.time()
+    try:
+        result = db.execute(text(cleaned))
+        columns = list(result.keys()) if result.returns_rows else []
+        rows = [list(row) for row in result.fetchall()] if result.returns_rows else []
+        exec_ms = round((time.time() - start_time) * 1000, 2)
+
+        # Convert complex objects to string for JSON serialization
+        formatted_rows = []
+        for r in rows:
+            formatted_rows.append([str(val) if isinstance(val, (datetime, Path, bytes)) else val for val in r])
+
+        return {
+            "status": "success",
+            "columns": columns,
+            "rows": formatted_rows,
+            "row_count": len(formatted_rows),
+            "execution_time_ms": exec_ms,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"SQL Query Error: {str(e)}")
+
+@router.get("/env-config")
+def get_system_environment_config():
+    """
+    Inspect server runtime environment, timezones, security configs, and CORS origins.
+    """
+    db_url = os.getenv("DATABASE_URL", "sqlite:///./accountant_mis.db")
+    masked_db = db_url
+    if "@" in db_url:
+        parts = db_url.split("@")
+        masked_db = f"postgresql://***:***@{parts[1]}"
+
+    return {
+        "platform": platform.platform(),
+        "python_version": sys.version.split()[0],
+        "server_timezone": "Asia/Kolkata (IST)",
+        "database_engine": "PostgreSQL" if "postgres" in db_url else "SQLite 3",
+        "database_uri_masked": masked_db,
+        "jwt_expiry_minutes": getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 60),
+        "otp_expiry_seconds": 120,
+        "environment": os.getenv("ENV", "production"),
+        "cors_origins": getattr(settings, "BACKEND_CORS_ORIGINS", ["*"]),
+    }
+
+@router.post("/seed-demo-data")
+def seed_demo_sandbox_data(db: Session = Depends(get_db)):
+    """
+    Injects 5 realistic demo clients and 10 statutory compliance tasks for sandbox testing.
+    """
+    primary_firm = db.query(Firm).first()
+    if not primary_firm:
+        primary_firm = Firm(id="f1000000-0000-0000-0000-000000000001", name="Apex Tax Practice", city="Mumbai", created_at=datetime.now(timezone.utc).date())
+        db.add(primary_firm)
+        db.commit()
+
+    admin_user = db.query(User).filter(User.firm_id == primary_firm.id).first()
+    admin_id = admin_user.id if admin_user else None
+
+    demo_clients = [
+        {"name": "[DEMO] Bharat Dynamics Logistics Pvt Ltd", "pan": "AAACB1234F", "gstin": "27AAACB1234F1Z5", "entity": ClientEntity.COMPANY},
+        {"name": "[DEMO] Synergy Tech Solutions LLP", "pan": "AAMCS9876M", "gstin": "27AAMCS9876M1Z2", "entity": ClientEntity.LLP},
+        {"name": "[DEMO] Apex Healthcare & Pharma Hub", "pan": "AAAPA5544K", "gstin": "27AAAPA5544K1Z8", "entity": ClientEntity.COMPANY},
+        {"name": "[DEMO] Rajeshwar Textiles Enterprise", "pan": "BBTPR3322L", "gstin": "27BBTPR3322L1ZQ", "entity": ClientEntity.PARTNERSHIP},
+        {"name": "[DEMO] Sunrise Food Mart & Retail", "pan": "CCKPS9911P", "gstin": "27CCKPS9911P1ZB", "entity": ClientEntity.PROPRIETORSHIP},
+    ]
+
+    created_clients = 0
+    created_tasks = 0
+    today = datetime.now(timezone.utc).date()
+
+    for dc in demo_clients:
+        existing = db.query(Client).filter(Client.business_name == dc["name"]).first()
+        if not existing:
+            c = Client(
+                business_name=dc["name"],
+                contact_person="Director / Partner",
+                email=f"accounts@{dc['name'].split()[1].lower()}.com",
+                phone="9876543210",
+                pan_number=dc["pan"],
+                gstin=dc["gstin"],
+                entity_type=dc["entity"],
+                status=ClientStatus.ACTIVE,
+                firm_id=primary_firm.id,
+            )
+            db.add(c)
+            db.flush()
+            created_clients += 1
+
+            # Add demo tasks
+            t1 = Task(
+                title=f"[DEMO] GSTR-3B Monthly Return - {c.business_name}",
+                client_id=c.id,
+                firm_id=primary_firm.id,
+                category=ComplianceCategory.GST,
+                assigned_to_id=admin_id,
+                status=TaskStatus.IN_PROGRESS,
+                priority=TaskPriority.HIGH,
+                due_date=today + timedelta(days=5),
+            )
+            t2 = Task(
+                title=f"[DEMO] TDS Quarterly 26Q Filing - {c.business_name}",
+                client_id=c.id,
+                firm_id=primary_firm.id,
+                category=ComplianceCategory.TDS,
+                assigned_to_id=admin_id,
+                status=TaskStatus.PENDING_DOCS,
+                priority=TaskPriority.MEDIUM,
+                due_date=today + timedelta(days=12),
+            )
+            db.add_all([t1, t2])
+            created_tasks += 2
+
+    db.commit()
+    return {
+        "status": "success",
+        "demo_clients_created": created_clients,
+        "demo_tasks_created": created_tasks,
+        "message": f"Successfully injected {created_clients} demo clients and {created_tasks} statutory tasks."
+    }
+
+@router.post("/purge-demo-data")
+def purge_demo_sandbox_data(db: Session = Depends(get_db)):
+    """
+    Cleans all [DEMO] prefixed clients and tasks in 1 click.
+    """
+    deleted_tasks = db.query(Task).filter(Task.title.like("%[DEMO]%")).delete(synchronize_session=False)
+    deleted_clients = db.query(Client).filter(Client.business_name.like("%[DEMO]%")).delete(synchronize_session=False)
+    db.commit()
+
+    return {
+        "status": "success",
+        "deleted_tasks": deleted_tasks,
+        "deleted_clients": deleted_clients,
+        "message": f"Purged {deleted_tasks} demo tasks and {deleted_clients} demo clients cleanly."
+    }

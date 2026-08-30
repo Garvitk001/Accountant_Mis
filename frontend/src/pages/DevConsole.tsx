@@ -33,6 +33,15 @@ import {
   RotateCcw,
   FileText,
   Radio,
+  Mail,
+  Send,
+  FolderArchive,
+  Code2,
+  Settings as SettingsIcon,
+  FlaskConical,
+  Trash2,
+  PlayCircle,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   devApi,
@@ -44,6 +53,10 @@ import {
   EngineStatusResponse,
   LoginLogsResponse,
   LoginLogEntry,
+  CommsHealthResponse,
+  StorageTelemetryResponse,
+  SqlQueryResponse,
+  EnvConfigResponse,
 } from '../services/devApi';
 import { formatIST, formatRelativeTime } from '../utils/dateUtils';
 
@@ -52,7 +65,9 @@ interface Props {
 }
 
 export const DevConsole: React.FC<Props> = ({ onExit }) => {
-  const [activeTab, setActiveTab] = useState<'metrics' | 'login_logs' | 'logs' | 'security' | 'firms' | 'integrity' | 'backups' | 'engine'>('login_logs');
+  const [activeTab, setActiveTab] = useState<
+    'login_logs' | 'metrics' | 'comms' | 'storage' | 'sql_runner' | 'env_config' | 'sandbox' | 'firms' | 'logs' | 'security' | 'integrity' | 'backups' | 'engine'
+  >('login_logs');
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
     return sessionStorage.getItem('dev_console_unlocked') === 'true';
   });
@@ -80,6 +95,21 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
   const [loginEventFilter, setLoginEventFilter] = useState<string>('ALL');
   const [loginSearchQuery, setLoginSearchQuery] = useState<string>('');
 
+  // Essential Features States
+  const [commsData, setCommsData] = useState<CommsHealthResponse | null>(null);
+  const [testEmailTarget, setTestEmailTarget] = useState<string>('');
+  const [testEmailSending, setTestEmailSending] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<string | null>(null);
+
+  const [storageData, setStorageData] = useState<StorageTelemetryResponse | null>(null);
+
+  const [sqlInput, setSqlInput] = useState<string>('SELECT id, business_name, pan_number, gstin, status FROM clients LIMIT 10;');
+  const [sqlResult, setSqlResult] = useState<SqlQueryResponse | null>(null);
+  const [sqlRunning, setSqlRunning] = useState(false);
+  const [sqlError, setSqlError] = useState<string | null>(null);
+
+  const [envData, setEnvData] = useState<EnvConfigResponse | null>(null);
+
   const [isLoading, setIsLoading] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [customPeriod, setCustomPeriod] = useState('2026-08');
@@ -99,6 +129,15 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
       } else if (activeTab === 'metrics') {
         const data = await devApi.getMetrics();
         setMetrics(data);
+      } else if (activeTab === 'comms') {
+        const data = await devApi.getCommsHealth();
+        setCommsData(data);
+      } else if (activeTab === 'storage') {
+        const data = await devApi.getStorageTelemetry();
+        setStorageData(data);
+      } else if (activeTab === 'env_config') {
+        const data = await devApi.getEnvConfig();
+        setEnvData(data);
       } else if (activeTab === 'logs') {
         const data = await devApi.getLogs(logLevel, logSearch);
         setLogs(data.logs);
@@ -128,6 +167,63 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
   useEffect(() => {
     fetchCurrentTabData();
   }, [activeTab, isUnlocked, logLevel, loginFirmFilter, loginRoleFilter, loginEventFilter]);
+
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!testEmailTarget.trim()) return;
+    setTestEmailSending(true);
+    setTestEmailResult(null);
+    try {
+      const res = await devApi.sendTestEmail(testEmailTarget.trim());
+      setTestEmailResult(`✅ ${res.message}`);
+    } catch (err: any) {
+      setTestEmailResult(`❌ ${err.response?.data?.detail || 'Failed to send test email'}`);
+    } finally {
+      setTestEmailSending(false);
+    }
+  };
+
+  const handleExecuteSql = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sqlInput.trim()) return;
+    setSqlRunning(true);
+    setSqlError(null);
+    try {
+      const res = await devApi.executeSql(sqlInput.trim());
+      setSqlResult(res);
+    } catch (err: any) {
+      setSqlError(err.response?.data?.detail || 'SQL Query execution failed.');
+      setSqlResult(null);
+    } finally {
+      setSqlRunning(false);
+    }
+  };
+
+  const handleSeedDemoData = async () => {
+    if (!confirm('Inject 5 realistic demo clients and 10 compliance tasks into sandbox?')) return;
+    setIsLoading(true);
+    try {
+      const res = await devApi.seedDemoData();
+      setActionMessage(res.message);
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Failed to seed demo data');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePurgeDemoData = async () => {
+    if (!confirm('Purge all [DEMO] tagged clients and tasks from the database? Real data will NOT be touched.')) return;
+    setIsLoading(true);
+    try {
+      const res = await devApi.purgeDemoData();
+      setActionMessage(res.message);
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Failed to purge demo data');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -305,14 +401,19 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
       {/* Main Dev Console Grid */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Side Navigation Bar */}
-        <aside className="w-64 border-r border-slate-800/80 bg-slate-950/60 p-4 space-y-1.5 shrink-0 select-none">
-          <div className="px-3 py-2 text-[10px] font-mono font-extrabold uppercase tracking-widest text-slate-500">
-            Diagnostic Panels
+        <aside className="w-64 border-r border-slate-800/80 bg-slate-950/60 p-4 space-y-1 shrink-0 select-none overflow-y-auto">
+          <div className="px-3 py-1.5 text-[10px] font-mono font-extrabold uppercase tracking-widest text-slate-500">
+            Diagnostic & Ops Panels
           </div>
 
           {[
             { id: 'login_logs', label: 'User Login & Logout Logs', icon: LogIn, badge: loginLogsData?.metrics.total_records ? `${loginLogsData.metrics.total_records}` : undefined },
             { id: 'metrics', label: 'Telemetry & Gauges', icon: Activity, badge: 'Live' },
+            { id: 'comms', label: 'Email & OTP Gateways', icon: Mail },
+            { id: 'storage', label: 'Documents & Storage', icon: FolderArchive },
+            { id: 'sql_runner', label: 'Safe Read-Only SQL', icon: Code2 },
+            { id: 'env_config', label: 'Environment & Config', icon: SettingsIcon },
+            { id: 'sandbox', label: 'Sandbox Mock Generator', icon: FlaskConical },
             { id: 'firms', label: 'Firms & Practice Admins', icon: Layers, badge: firmsData.length ? `${firmsData.length}` : undefined },
             { id: 'logs', label: 'Log Stream & Traces', icon: Terminal, badge: logs.length ? `${logs.length}` : undefined },
             { id: 'security', label: 'Sessions & Security', icon: ShieldCheck },
@@ -327,7 +428,7 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   isActive
                     ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-extrabold'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
@@ -335,7 +436,7 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
               >
                 <div className="flex items-center gap-2.5">
                   <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-400' : 'text-slate-500'}`} />
-                  <span>{tab.label}</span>
+                  <span className="truncate">{tab.label}</span>
                 </div>
                 {tab.badge && (
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
@@ -715,6 +816,373 @@ export const DevConsole: React.FC<Props> = ({ onExit }) => {
                     <span className="text-slate-500 block">Task Remarks</span>
                     <strong className="text-lg text-amber-400 font-black">{metrics?.database?.tables?.task_remarks || 0}</strong>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 1.1: EMAIL & OTP GATEWAYS */}
+          {activeTab === 'comms' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-5 h-5 text-emerald-400" />
+                    <h2 className="text-lg font-black text-white">Email & OTP Gateway Dispatcher Health</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    Live delivery telemetry for Resend API, transactional SMS gateways, and outbound OTP audit.
+                  </p>
+                </div>
+
+                <button
+                  onClick={fetchCurrentTabData}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors border border-slate-700 cursor-pointer"
+                  title="Refresh Comms Health"
+                >
+                  <RotateCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              {/* Status Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono text-xs">
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400 font-bold uppercase">Resend Email API</span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      commsData?.resend_email.is_configured
+                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                        : 'bg-amber-950 text-amber-400 border border-amber-800'
+                    }`}>
+                      {commsData?.resend_email.status}
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-slate-300">
+                    <p>API Key: <strong className="text-white">{commsData?.resend_email.masked_key}</strong></p>
+                    <p>Sender: <strong className="text-emerald-400">{commsData?.resend_email.from_sender}</strong></p>
+                    <p className="text-[10px] text-slate-500">{commsData?.resend_email.provider}</p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400 font-bold uppercase">SMS OTP Gateway</span>
+                    <span className="bg-blue-950 text-blue-400 border border-blue-800 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
+                      {commsData?.sms_gateway.status}
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-slate-300">
+                    <p>Provider: <strong className="text-white">{commsData?.sms_gateway.provider}</strong></p>
+                    <p>Route: <strong className="text-blue-400">{commsData?.sms_gateway.route}</strong></p>
+                    <p className="text-[10px] text-slate-500">Free Tier / Simulation Active</p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400 font-bold uppercase">OTP Expiry & Counts</span>
+                    <span className="bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded text-[10px] font-bold">
+                      120s Buffer
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-slate-300">
+                    <p>Total OTPs Sent: <strong className="text-emerald-400 font-black">{commsData?.metrics.total_otps_dispatched || 0}</strong></p>
+                    <p>Successful Verifications: <strong className="text-white font-black">{commsData?.metrics.total_successful_verifications || 0}</strong></p>
+                    <p className="text-[10px] text-slate-500">UI Countdown: 45s vs Server: 120s</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 1-Click Test Email Dispatcher */}
+              <div className="bg-slate-900/90 border border-slate-800 p-6 rounded-3xl space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Send className="w-5 h-5 text-emerald-400" />
+                  <h3 className="text-base font-black text-white">Live Test Email Dispatcher</h3>
+                </div>
+                <p className="text-xs text-slate-400 font-mono">
+                  Trigger an immediate diagnostic email to any inbox to verify live Resend API delivery and SMTP deliverability.
+                </p>
+
+                <form onSubmit={handleSendTestEmail} className="flex items-center gap-3 flex-wrap font-mono">
+                  <div className="flex-1 min-w-[280px]">
+                    <input
+                      type="email"
+                      required
+                      value={testEmailTarget}
+                      onChange={(e) => setTestEmailTarget(e.target.value)}
+                      placeholder="Enter target recipient email (e.g. yourname@gmail.com)..."
+                      className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-emerald-400 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={testEmailSending}
+                    className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-emerald-900/30"
+                  >
+                    <Send className={`w-3.5 h-3.5 ${testEmailSending ? 'animate-spin' : ''}`} />
+                    <span>{testEmailSending ? 'Dispatching...' : 'Dispatch Test Email ➔'}</span>
+                  </button>
+                </form>
+
+                {testEmailResult && (
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-slate-200">
+                    {testEmailResult}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 1.2: STORAGE & DOCUMENTS HEALTH */}
+          {activeTab === 'storage' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <FolderArchive className="w-5 h-5 text-indigo-400" />
+                    <h2 className="text-lg font-black text-white">Documents & Attachment Storage Health</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    Storage consumption breakdown, compliance attachments, and file extension distribution.
+                  </p>
+                </div>
+
+                <button
+                  onClick={fetchCurrentTabData}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors border border-slate-700 cursor-pointer"
+                >
+                  <RotateCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono text-xs">
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-2">
+                  <p className="text-slate-400 uppercase font-bold text-[11px]">Total Stored Files</p>
+                  <p className="text-2xl font-black text-white">{storageData?.total_files_stored || 0}</p>
+                  <p className="text-[11px] text-slate-500">Directory: {storageData?.upload_directory}</p>
+                </div>
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-2">
+                  <p className="text-slate-400 uppercase font-bold text-[11px]">Storage Disk Footprint</p>
+                  <p className="text-2xl font-black text-indigo-400">{storageData?.total_storage_formatted || '0 B'}</p>
+                  <p className="text-[11px] text-slate-500">{storageData?.total_storage_bytes || 0} raw bytes</p>
+                </div>
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-2">
+                  <p className="text-slate-400 uppercase font-bold text-[11px]">Tasks With Linked Files</p>
+                  <p className="text-2xl font-black text-emerald-400">{storageData?.task_attachments_count || 0}</p>
+                  <p className="text-[11px] text-slate-500">Total Remarks: {storageData?.total_remarks_count || 0}</p>
+                </div>
+              </div>
+
+              {/* Extension Breakdown */}
+              <div className="bg-slate-900/90 border border-slate-800 p-6 rounded-3xl space-y-4 font-mono text-xs">
+                <h3 className="text-sm font-black text-white uppercase tracking-wider">File Extension Distribution:</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {storageData?.extension_distribution && Object.entries(storageData.extension_distribution).length > 0 ? (
+                    Object.entries(storageData.extension_distribution).map(([ext, count]) => (
+                      <div key={ext} className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between">
+                        <span className="text-slate-300 font-bold uppercase">{ext}</span>
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 font-black">{count}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-slate-500 col-span-full">No uploads recorded yet.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 1.3: SAFE READ-ONLY SQL QUERY RUNNER */}
+          {activeTab === 'sql_runner' && (
+            <div className="space-y-6 flex flex-col">
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Code2 className="w-5 h-5 text-emerald-400" />
+                    <h2 className="text-lg font-black text-white">Safe Read-Only SQL Query Runner</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    Execute gated SELECT / PRAGMA / EXPLAIN queries on active database without modification risks.
+                  </p>
+                </div>
+              </div>
+
+              {/* Query Box Form */}
+              <form onSubmit={handleExecuteSql} className="space-y-3 font-mono">
+                <div className="flex items-center gap-2 text-xs flex-wrap">
+                  <span className="text-slate-400 font-bold">Quick Presets:</span>
+                  {[
+                    { label: 'Clients (10)', sql: 'SELECT id, business_name, pan_number, gstin, status FROM clients LIMIT 10;' },
+                    { label: 'Tasks (10)', sql: 'SELECT id, title, category, status, priority, due_date FROM tasks LIMIT 10;' },
+                    { label: 'Audit Logs (10)', sql: 'SELECT id, event_type, description, ip_address, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 10;' },
+                    { label: 'Firms & Users', sql: 'SELECT id, full_name, email, role, is_active, is_email_verified FROM users;' },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => setSqlInput(p.sql)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] transition-colors cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <textarea
+                  value={sqlInput}
+                  onChange={(e) => setSqlInput(e.target.value)}
+                  rows={3}
+                  className="w-full p-4 bg-slate-950 border border-slate-800 rounded-2xl text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500"
+                />
+
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-500">
+                    * Modifying statements (INSERT, UPDATE, DELETE, DROP, TRUNCATE) are automatically blocked.
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={sqlRunning}
+                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 cursor-pointer shadow-md shadow-emerald-900/30"
+                  >
+                    <Play className={`w-3.5 h-3.5 ${sqlRunning ? 'animate-spin' : ''}`} />
+                    <span>{sqlRunning ? 'Executing...' : 'Run Query ➔'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {sqlError && (
+                <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-800 text-rose-400 font-mono text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{sqlError}</span>
+                </div>
+              )}
+
+              {/* Query Results Table */}
+              {sqlResult && (
+                <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 space-y-3 font-mono text-xs">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <span className="text-slate-300 font-bold">
+                      Returned <strong className="text-white">{sqlResult.row_count}</strong> rows
+                    </span>
+                    <span className="text-emerald-400 font-bold bg-emerald-950 px-2.5 py-0.5 rounded border border-emerald-800">
+                      ⚡ {sqlResult.execution_time_ms} ms
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto max-h-96">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                          {sqlResult.columns.map((col, idx) => (
+                            <th key={idx} className="py-2 px-3 font-bold">{col}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 text-slate-200 text-[11px]">
+                        {sqlResult.rows.map((row, rIdx) => (
+                          <tr key={rIdx} className="hover:bg-slate-800/40">
+                            {row.map((cell, cIdx) => (
+                              <td key={cIdx} className="py-2 px-3 whitespace-nowrap">{cell !== null ? String(cell) : <span className="text-slate-600">NULL</span>}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 1.4: ENVIRONMENT & SYSTEM CONFIG */}
+          {activeTab === 'env_config' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <SettingsIcon className="w-5 h-5 text-cyan-400" />
+                    <h2 className="text-lg font-black text-white">System Runtime & Environment Config</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    Deployment environment, runtime versions, timezones, and security expiration settings.
+                  </p>
+                </div>
+
+                <button
+                  onClick={fetchCurrentTabData}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors border border-slate-700 cursor-pointer"
+                >
+                  <RotateCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-2.5">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Operating System & Runtime:</span>
+                  <div className="space-y-1 text-slate-200">
+                    <p>Platform: <strong className="text-white">{envData?.platform}</strong></p>
+                    <p>Python Version: <strong className="text-emerald-400">{envData?.python_version}</strong></p>
+                    <p>Server Timezone: <strong className="text-cyan-400">{envData?.server_timezone}</strong></p>
+                    <p>Environment: <strong className="text-amber-400 uppercase">{envData?.environment}</strong></p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 border border-slate-800 p-5 rounded-2xl space-y-2.5">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Database & Storage Engine:</span>
+                  <div className="space-y-1 text-slate-200">
+                    <p>DB Engine: <strong className="text-white">{envData?.database_engine}</strong></p>
+                    <p className="truncate">Connection URI: <strong className="text-slate-400">{envData?.database_uri_masked}</strong></p>
+                    <p>JWT Token Expiry: <strong className="text-indigo-400">{envData?.jwt_expiry_minutes} mins</strong></p>
+                    <p>OTP Buffer Window: <strong className="text-emerald-400">{envData?.otp_expiry_seconds}s</strong></p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 1.5: SANDBOX MOCK DATA GENERATOR */}
+          {activeTab === 'sandbox' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between flex-wrap gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="w-5 h-5 text-amber-400" />
+                    <h2 className="text-lg font-black text-white">Sandbox Mock Data & Demo Injector</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    Generate realistic Indian CA client firms, GSTINs, and compliance tasks for demo & UI testing.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-slate-900/90 border border-slate-800 p-6 rounded-3xl space-y-5 font-mono">
+                <div className="space-y-2 text-xs">
+                  <h3 className="text-sm font-black text-white">What gets injected?</h3>
+                  <ul className="text-slate-300 space-y-1 list-disc list-inside">
+                    <li>5 Realistic Indian Client Firms (Pvt Ltd, LLP, Partnership, Proprietorship) with valid GSTINs and PANs.</li>
+                    <li>10 Statutory compliance tasks across GST Returns, TDS Challans, and ITRs.</li>
+                    <li>All records are tagged with <code className="text-amber-400 bg-slate-950 px-1 py-0.5 rounded">[DEMO]</code> so they are easily recognizable.</li>
+                  </ul>
+                </div>
+
+                <div className="flex items-center gap-4 flex-wrap pt-2 border-t border-slate-800">
+                  <button
+                    onClick={handleSeedDemoData}
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-bold text-xs transition-all cursor-pointer shadow-lg shadow-amber-900/30"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Inject 5 Demo Clients & 10 Tasks</span>
+                  </button>
+
+                  <button
+                    onClick={handlePurgeDemoData}
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold text-xs transition-all cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Purge All [DEMO] Records</span>
+                  </button>
                 </div>
               </div>
             </div>

@@ -179,6 +179,56 @@ export interface LoginLogsResponse {
   logs: LoginLogEntry[];
 }
 
+export interface CommsHealthResponse {
+  resend_email: {
+    status: string;
+    is_configured: boolean;
+    masked_key: string;
+    from_sender: string;
+    provider: string;
+  };
+  sms_gateway: {
+    status: string;
+    provider: string;
+    route: string;
+  };
+  metrics: {
+    total_otps_dispatched: number;
+    total_successful_verifications: number;
+    otp_expiry_buffer_seconds: number;
+  };
+}
+
+export interface StorageTelemetryResponse {
+  total_files_stored: number;
+  total_storage_bytes: number;
+  total_storage_formatted: string;
+  extension_distribution: Record<string, number>;
+  task_attachments_count: number;
+  total_remarks_count: number;
+  upload_directory: string;
+}
+
+export interface SqlQueryResponse {
+  status: string;
+  columns: string[];
+  rows: any[][];
+  row_count: number;
+  execution_time_ms: number;
+}
+
+export interface EnvConfigResponse {
+  platform: string;
+  python_version: string;
+  server_timezone: string;
+  database_engine: string;
+  database_uri_masked: string;
+  jwt_expiry_minutes: number;
+  otp_expiry_seconds: number;
+  environment: string;
+  cors_origins: string[] | string;
+}
+
 export const devApi = {
   getMetrics: async (): Promise<SystemMetrics> => {
     const res = await apiClient.get<SystemMetrics>('/dev/metrics');
@@ -192,6 +242,34 @@ export const devApi = {
     limit?: number;
   }): Promise<LoginLogsResponse> => {
     const res = await apiClient.get<LoginLogsResponse>('/dev/login-logs', { params });
+    return res.data;
+  },
+  getCommsHealth: async (): Promise<CommsHealthResponse> => {
+    const res = await apiClient.get<CommsHealthResponse>('/dev/comms-health');
+    return res.data;
+  },
+  sendTestEmail: async (target_email: string, subject?: string): Promise<{ status: string; message: string }> => {
+    const res = await apiClient.post('/dev/send-test-email', { target_email, subject });
+    return res.data;
+  },
+  getStorageTelemetry: async (): Promise<StorageTelemetryResponse> => {
+    const res = await apiClient.get<StorageTelemetryResponse>('/dev/storage-telemetry');
+    return res.data;
+  },
+  executeSql: async (sql: string): Promise<SqlQueryResponse> => {
+    const res = await apiClient.post<SqlQueryResponse>('/dev/query', { sql });
+    return res.data;
+  },
+  getEnvConfig: async (): Promise<EnvConfigResponse> => {
+    const res = await apiClient.get<EnvConfigResponse>('/dev/env-config');
+    return res.data;
+  },
+  seedDemoData: async (): Promise<{ status: string; demo_clients_created: number; demo_tasks_created: number; message: string }> => {
+    const res = await apiClient.post('/dev/seed-demo-data');
+    return res.data;
+  },
+  purgeDemoData: async (): Promise<{ status: string; deleted_tasks: number; deleted_clients: number; message: string }> => {
+    const res = await apiClient.post('/dev/purge-demo-data');
     return res.data;
   },
   getLogs: async (level = 'ALL', search?: string, limit = 150): Promise<DevLogsResponse> => {
