@@ -14,7 +14,7 @@ def send_email(to_email: str, subject: str, html_content: str, text_content: str
     Sends an email using Resend API (if configured) or standard SMTP settings.
     Falls back gracefully to simulated delivery if no mail credentials are provided.
     """
-    resend_api_key = os.getenv("RESEND_API_KEY")
+    resend_api_key = (os.getenv("RESEND_API_KEY") or getattr(settings, "RESEND_API_KEY", "")).strip()
     if resend_api_key:
         try:
             req_data = json.dumps({
