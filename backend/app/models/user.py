@@ -7,6 +7,7 @@ from app.core.database import Base
 
 class UserRole(str, enum.Enum):
     ADMIN = "admin"
+    CO_MANAGER = "co_manager"
     STAFF = "staff"
 
 class User(Base):

@@ -104,16 +104,8 @@ def get_tasks(
     for t in tasks:
         t.remarks_count = len(t.remarks) if t.remarks else 0
         t.documents_count = len(t.documents) if t.documents else 0
+
     return tasks
-
-from app.models.audit import AuditLog
-
-def check_user_email_verified(user: User):
-    if not user.is_email_verified and user.email != "admin@camis.in":
-        raise HTTPException(
-            status_code=403,
-            detail="Please verify your official email address with the 6-digit OTP code before performing compliance operations."
-        )
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(
@@ -122,64 +114,49 @@ def create_task(
     current_user: User = Depends(get_current_user),
 ):
     check_user_email_verified(current_user)
-
-    client = db.query(Client).filter(Client.id == task_in.client_id).first()
+    # Validate client exists within current practice
+    client_q = db.query(Client).filter(Client.id == task_in.client_id)
+    client = apply_firm_scope(client_q, Client, current_user.firm_id).first()
     if not client:
-        raise HTTPException(status_code=404, detail="Client not found")
+        raise HTTPException(status_code=404, detail="Selected client firm not found in your practice")
 
-    firm_id = current_user.firm_id or client.firm_id
-
-    # Auto-calculate priority if due_date is provided
-    computed_priority = calculate_task_priority(task_in.due_date, task_in.received_date)
-
-    task_data = task_in.model_dump()
-    if not task_data.get("priority"):
-        task_data["priority"] = computed_priority
-
-    task = Task(
-        **task_data,
-        firm_id=firm_id,
-    )
+    task = Task(firm_id=current_user.firm_id, **task_in.model_dump())
     db.add(task)
     db.commit()
     db.refresh(task)
 
-    init_remark = TaskRemark(
-        task_id=task.id,
-        user_id=current_user.id,
-        remark=f"Task received/initiated by {current_user.full_name} ({current_user.role.value}). Deadline set to {task.due_date} (Priority: {task.priority.value.upper()})"
-    )
-    db.add(init_remark)
-
-    audit_entry = AuditLog(
+    audit = AuditLog(
         user_id=current_user.id,
         event_type="TASK_CREATED",
-        description=f"Created compliance task: '{task.title}' for client '{client.business_name}' (Category: {task.category.value}, Due: {task.due_date}) by {current_user.full_name}"
+        description=f"Created task: '{task.title}' for client '{client.business_name}' by {current_user.full_name}"
     )
-    db.add(audit_entry)
+    db.add(audit)
     db.commit()
-    db.refresh(task)
-    t = task
-    t.remarks_count = 1
-    t.documents_count = 0
-    return t
 
-@router.get("/{task_id}", response_model=TaskDetailOut)
-def get_task_detail(
+    task.remarks_count = 0
+    task.documents_count = 0
+    return task
+
+@router.get("/{task_id}", response_model=TaskOut)
+def get_task(
     task_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    task = db.query(Task).options(
-        joinedload(Task.client),
-        joinedload(Task.assigned_user),
-        joinedload(Task.remarks).joinedload(TaskRemark.user),
-        joinedload(Task.documents).joinedload(TaskDocument.uploaded_by),
-    ).filter(Task.id == task_id).first()
-
+    query = (
+        db.query(Task)
+        .options(
+            joinedload(Task.client),
+            joinedload(Task.assigned_user),
+            joinedload(Task.remarks).joinedload(TaskRemark.user),
+            joinedload(Task.documents)
+        )
+        .filter(Task.id == task_id)
+    )
+    task = apply_firm_scope(query, Task, current_user.firm_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    
+
     task.remarks_count = len(task.remarks) if task.remarks else 0
     task.documents_count = len(task.documents) if task.documents else 0
     return task
@@ -192,33 +169,27 @@ def update_task(
     current_user: User = Depends(get_current_user),
 ):
     check_user_email_verified(current_user)
-    task = db.query(Task).filter(Task.id == task_id).first()
+    query = (
+        db.query(Task)
+        .options(joinedload(Task.client), joinedload(Task.assigned_user))
+        .filter(Task.id == task_id)
+    )
+    task = apply_firm_scope(query, Task, current_user.firm_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
 
     update_data = task_in.model_dump(exclude_unset=True)
 
-    if "due_date" in update_data and "priority" not in update_data:
-        update_data["priority"] = calculate_task_priority(update_data["due_date"], task.received_date)
-
+    # Workflow Guardrail: Only Practice Manager or Co-Manager can approve to 'filed_done'
     if "status" in update_data and update_data["status"] == TaskStatus.FILED_DONE:
-        if current_user.role != UserRole.ADMIN:
+        if current_user.role not in (UserRole.ADMIN, UserRole.CO_MANAGER):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only Admin / Practice Lead can approve and finalize tasks to Completed/Filed stage."
+                detail="Permission Denied: Only Practice Managers and Co-Managers can mark tasks as Filed/Done."
             )
 
-    old_due_date = task.due_date
-    for field, value in update_data.items():
-        setattr(task, field, value)
-
-    if "due_date" in update_data and update_data["due_date"] != old_due_date:
-        deadline_remark = TaskRemark(
-            task_id=task.id,
-            user_id=current_user.id,
-            remark=f"Deadline updated from {old_due_date} to {task.due_date} by {current_user.full_name} (Priority auto-adjusted to {task.priority.value.upper()})"
-        )
-        db.add(deadline_remark)
+    for field, val in update_data.items():
+        setattr(task, field, val)
 
     db.commit()
     db.refresh(task)
@@ -238,10 +209,10 @@ def update_task_status(
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
 
-    if status_update.status == TaskStatus.FILED_DONE and current_user.role != UserRole.ADMIN:
+    if status_update.status == TaskStatus.FILED_DONE and current_user.role not in (UserRole.ADMIN, UserRole.CO_MANAGER):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Permission Denied: Only Practice Lead / Admin can mark tasks as Filed/Done."
+            detail="Permission Denied: Only Practice Managers and Co-Managers can mark tasks as Filed/Done."
         )
 
     old_status = task.status
@@ -253,7 +224,7 @@ def update_task_status(
             TaskStatus.PENDING_DOCUMENTS: "Pending Documents",
             TaskStatus.IN_PROGRESS: "In Progress",
             TaskStatus.REVIEW: "Under Review / Sign-off",
-            TaskStatus.FILED_DONE: "Filed & Done (Partner Approved)"
+            TaskStatus.FILED_DONE: "Filed & Done (Manager Approved)"
         }
         remark_text = f"Status updated from '{stage_names.get(old_status, old_status.value)}' to '{stage_names.get(task.status, task.status.value)}' by {current_user.full_name}"
 
@@ -273,7 +244,7 @@ def update_task_status(
 def delete_task(
     task_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     check_user_email_verified(current_user)
     task = db.query(Task).options(joinedload(Task.client)).filter(Task.id == task_id).first()

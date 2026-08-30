@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'staff';
+export type UserRole = 'admin' | 'co_manager' | 'staff';
 export type TaskPriority = 'low' | 'medium' | 'high';
 export type TaskStatus = 'pending_documents' | 'in_progress' | 'review' | 'filed_done';
 export type ComplianceCategory =

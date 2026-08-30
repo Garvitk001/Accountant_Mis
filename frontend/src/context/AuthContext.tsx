@@ -21,6 +21,8 @@ interface AuthContextType {
   logout: () => void;
   updateUser: (user: User) => void;
   isAdmin: boolean;
+  isPrimaryAdmin: boolean;
+  isCoManager: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -141,7 +143,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithOtp,
         logout,
         updateUser,
-        isAdmin: user?.role === 'admin',
+        isAdmin: user?.role === 'admin' || user?.role === 'co_manager',
+        isPrimaryAdmin: user?.role === 'admin',
+        isCoManager: user?.role === 'co_manager',
       }}
     >
       {children}

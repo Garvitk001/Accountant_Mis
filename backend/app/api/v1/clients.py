@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 from app.core.database import get_db
-from app.api.v1.auth import get_current_user, require_admin
+from app.api.v1.auth import get_current_user, require_admin, require_manager
 from app.models.user import User
 from app.models.client import Client
 from app.models.task import Task
@@ -52,7 +52,7 @@ from app.models.user import User, UserRole
 def create_client(
     client_in: ClientCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_manager),
 ):
     # Enforce mandatory email verification for practice admins (except initial demo admin)
     if current_user.role == UserRole.ADMIN and not current_user.is_email_verified and current_user.email != "admin@camis.in":
@@ -118,7 +118,7 @@ def update_client(
     client_id: str,
     client_in: ClientUpdate,
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    admin_user: User = Depends(require_manager),
 ):
     query = db.query(Client).filter(Client.id == client_id)
     client = apply_firm_scope(query, Client, admin_user.firm_id).first()
@@ -156,7 +156,7 @@ def update_client(
 def delete_client(
     client_id: str,
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    admin_user: User = Depends(require_manager),
 ):
     query = db.query(Client).filter(Client.id == client_id)
     client = apply_firm_scope(query, Client, admin_user.firm_id).first()

@@ -265,7 +265,7 @@ export const authApi = {
     full_name: string;
     email: string;
     password: string;
-    role: 'admin' | 'staff';
+    role: 'admin' | 'co_manager' | 'staff';
     phone?: string;
     city?: string;
     designation?: string;
@@ -279,7 +279,7 @@ export const authApi = {
     full_name?: string;
     email?: string;
     password?: string;
-    role?: 'admin' | 'staff';
+    role?: 'admin' | 'co_manager' | 'staff';
     is_active?: boolean;
     phone?: string;
     city?: string;

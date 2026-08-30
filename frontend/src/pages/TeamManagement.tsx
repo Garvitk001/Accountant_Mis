@@ -3,6 +3,7 @@ import {
   Users,
   Plus,
   Shield,
+  ShieldCheck,
   UserCheck,
   Phone,
   Mail,
@@ -18,19 +19,22 @@ import {
   Calendar,
   Lock,
 } from 'lucide-react';
-import { TeamMemberStats, TeamManagementResponse, Task } from '../types';
+import { TeamMemberStats, TeamManagementResponse, Task, UserRole } from '../types';
 import { authApi } from '../services/api';
 import { StatusPill } from '../components/common/StatusPill';
 import { PriorityBadge } from '../components/common/PriorityBadge';
 import { formatDateIST } from '../utils/dateUtils';
 
-const PRESET_AVATARS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80',
+const STICKER_AVATARS = [
+  'https://api.dicebear.com/7.x/notionists/svg?seed=Alexander',
+  'https://api.dicebear.com/7.x/notionists/svg?seed=Sophia',
+  'https://api.dicebear.com/7.x/notionists/svg?seed=Oliver',
+  'https://api.dicebear.com/7.x/lorelei/svg?seed=Aneka',
+  'https://api.dicebear.com/7.x/lorelei/svg?seed=Aiden',
+  'https://api.dicebear.com/7.x/adventurer/svg?seed=Jasper',
+  'https://api.dicebear.com/7.x/micah/svg?seed=Caleb',
+  'https://api.dicebear.com/7.x/bottts-neutral/svg?seed=Felix',
+  'https://api.dicebear.com/7.x/fun-emoji/svg?seed=Cool',
 ];
 
 export const TeamManagement: React.FC = () => {
@@ -42,11 +46,11 @@ export const TeamManagement: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'admin' | 'staff'>('staff');
+  const [role, setRole] = useState<UserRole>('staff');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [designation, setDesignation] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState(PRESET_AVATARS[1]);
+  const [avatarUrl, setAvatarUrl] = useState(STICKER_AVATARS[0]);
   const [bio, setBio] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -55,7 +59,7 @@ export const TeamManagement: React.FC = () => {
   const [editingMember, setEditingMember] = useState<TeamMemberStats | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editRole, setEditRole] = useState<'admin' | 'staff'>('staff');
+  const [editRole, setEditRole] = useState<UserRole>('staff');
   const [editPhone, setEditPhone] = useState('');
   const [editCity, setEditCity] = useState('');
   const [editDesignation, setEditDesignation] = useState('');
@@ -258,8 +262,10 @@ export const TeamManagement: React.FC = () => {
                   {/* Top: Avatar & Info */}
                   <div className="flex items-start gap-3.5">
                     <div className="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800 font-extrabold text-lg shrink-0 overflow-hidden shadow-2xs">
-                      {member.avatar_url ? (
+                      {member.avatar_url?.startsWith('http') || member.avatar_url?.startsWith('/uploads') || member.avatar_url?.startsWith('data:') ? (
                         <img src={member.avatar_url} alt={member.full_name} className="w-full h-full object-cover" />
+                      ) : member.avatar_url ? (
+                        <span className="text-2xl leading-none select-none">{member.avatar_url}</span>
                       ) : (
                         member.full_name.charAt(0)
                       )}
@@ -270,7 +276,11 @@ export const TeamManagement: React.FC = () => {
                         <h4 className="text-base font-extrabold text-slate-900 truncate">{member.full_name}</h4>
                         {member.role === 'admin' ? (
                           <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 shrink-0">
-                            <Shield className="w-3.5 h-3.5 text-amber-600" /> Manager
+                            <Shield className="w-3.5 h-3.5 text-amber-600" /> Practice Manager
+                          </span>
+                        ) : member.role === 'co_manager' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 shrink-0">
+                            <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" /> Co-Manager
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 shrink-0">
@@ -280,7 +290,7 @@ export const TeamManagement: React.FC = () => {
                       </div>
 
                       <p className="text-xs text-brand-700 font-bold truncate mt-0.5">
-                        {member.designation || (member.role === 'admin' ? 'Practice Manager' : 'Team Member')}
+                        {member.designation || (member.role === 'admin' ? 'Practice Manager' : member.role === 'co_manager' ? 'Co-Manager' : 'Team Member')}
                       </p>
                     </div>
                   </div>
@@ -458,7 +468,8 @@ export const TeamManagement: React.FC = () => {
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-brand-500 font-bold"
                   >
                     <option value="staff">Team Member (Preparation & Filing Processing)</option>
-                    <option value="admin">Manager / Lead Accountant (Full Control & Final Sign-off)</option>
+                    <option value="co_manager">Co-Manager (Managerial Powers, Cannot Delete Firm)</option>
+                    <option value="admin">Practice Manager (Full Control & Firm Deletion Authority)</option>
                   </select>
                 </div>
               </div>
@@ -473,26 +484,26 @@ export const TeamManagement: React.FC = () => {
                     type="password"
                     value={editNewPassword}
                     onChange={(e) => setEditNewPassword(e.target.value)}
-                    placeholder="Enter new password (min 6 chars)"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-brand-500 font-mono"
+                    placeholder="Enter new 6+ char password..."
+                    className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-900 focus:outline-none focus:border-brand-500"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setEditingMember(null)}
-                  className="px-5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isEditSubmitting}
-                  className="px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-xs font-black shadow-md transition-all cursor-pointer"
                 >
-                  {isEditSubmitting ? 'Saving Changes...' : 'Save Changes'}
+                  {isEditSubmitting ? 'Saving...' : 'Update Member Details'}
                 </button>
               </div>
             </form>
@@ -609,21 +620,21 @@ export const TeamManagement: React.FC = () => {
               {/* Avatar Preset Selector */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-2">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                  Select Profile Avatar Preset
+                  Select 3D Sticker Avatar
                 </label>
                 <div className="flex items-center gap-3 flex-wrap">
-                  {PRESET_AVATARS.map((url, idx) => (
+                  {STICKER_AVATARS.map((url: string, idx: number) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setAvatarUrl(url)}
-                      className={`w-10 h-10 rounded-xl overflow-hidden border-2 transition-all hover:scale-105 ${
+                      className={`w-10 h-10 rounded-xl overflow-hidden border-2 bg-white transition-all hover:scale-105 ${
                         avatarUrl === url
-                          ? 'border-brand-600 ring-3 ring-brand-500/20 scale-105'
+                          ? 'border-brand-600 ring-3 ring-brand-500/20 scale-105 bg-brand-50'
                           : 'border-slate-300 hover:border-slate-400'
                       }`}
                     >
-                      <img src={url} alt={`Preset ${idx + 1}`} className="w-full h-full object-cover" />
+                      <img src={url} alt={`Preset ${idx + 1}`} className="w-full h-full object-cover p-0.5" />
                     </button>
                   ))}
                 </div>
@@ -678,11 +689,12 @@ export const TeamManagement: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 mb-1">Practice Role</label>
                   <select
                     value={role}
-                    onChange={(e) => setRole(e.target.value as 'admin' | 'staff')}
+                    onChange={(e) => setRole(e.target.value as any)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-bold"
                   >
                     <option value="staff">Team Member (Prepares Returns & Filings)</option>
-                    <option value="admin">Manager (Full Review & Final Approval)</option>
+                    <option value="co_manager">Co-Manager (Full Operational Powers, Cannot Delete Firm)</option>
+                    <option value="admin">Practice Manager (Full Review & Deletion Authority)</option>
                   </select>
                 </div>
               </div>

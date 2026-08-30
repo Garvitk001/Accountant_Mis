@@ -30,17 +30,29 @@ import { authApi, usersApi } from '../services/api';
 import { EmailVerificationModal } from '../components/modals/EmailVerificationModal';
 import { DeleteAccountModal } from '../components/modals/DeleteAccountModal';
 
-const PRESET_AVATARS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=200&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200&auto=format&fit=crop&q=80',
+const STICKER_AVATARS = [
+  { label: 'Smart Executive', url: 'https://api.dicebear.com/7.x/notionists/svg?seed=Alexander' },
+  { label: 'Tax Pro', url: 'https://api.dicebear.com/7.x/notionists/svg?seed=Sophia' },
+  { label: 'Financial Lead', url: 'https://api.dicebear.com/7.x/notionists/svg?seed=Oliver' },
+  { label: 'Auditor Pro', url: 'https://api.dicebear.com/7.x/lorelei/svg?seed=Aneka' },
+  { label: 'Compliance Expert', url: 'https://api.dicebear.com/7.x/lorelei/svg?seed=Aiden' },
+  { label: 'Tax Maverick', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Jasper' },
+  { label: 'Creative CA', url: 'https://api.dicebear.com/7.x/micah/svg?seed=Caleb' },
+  { label: 'Happy Bot', url: 'https://api.dicebear.com/7.x/bottts-neutral/svg?seed=Felix' },
+  { label: 'Cool Emoji', url: 'https://api.dicebear.com/7.x/fun-emoji/svg?seed=Cool' },
+  { label: 'Star Emoji', url: 'https://api.dicebear.com/7.x/fun-emoji/svg?seed=Star' },
+  { label: 'Smile Emoji', url: 'https://api.dicebear.com/7.x/fun-emoji/svg?seed=Happy' },
+  { label: 'Wink Emoji', url: 'https://api.dicebear.com/7.x/fun-emoji/svg?seed=Wink' },
+];
+
+const EMOJI_PRESETS = [
+  '🧑‍💼', '👩‍💼', '👨‍💻', '👩‍💻', '💼', '📈', '📊', '⚖️',
+  '🦁', '🦊', '🐯', '🐼', '🦉', '🦅', '🚀', '⚡',
+  '💎', '👑', '🎯', '🔥', '🌟', '🕶️', '☕', '🏆'
 ];
 
 export const Settings: React.FC = () => {
-  const { user, isAdmin, updateUser } = useAuth();
+  const { user, isAdmin, isPrimaryAdmin, isCoManager, updateUser } = useAuth();
 
   // Active Settings Tab
   const [activeTab, setActiveTab] = useState<'profile' | 'firm' | 'security' | 'notifications'>('profile');
@@ -366,63 +378,98 @@ export const Settings: React.FC = () => {
             </div>
           )}
 
-          {/* Profile Avatar Selection Row */}
-          <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-4">
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-800">
-                Profile Photo / Custom Avatar
-              </label>
+          {/* Profile Avatar Selection Row: Snapchat 3D Stickers & Emojis */}
+          <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-5">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div>
+                <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-900">
+                  Profile Sticker & Emoji Avatar
+                </label>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Pick a 3D Snapchat-style vector sticker, tap an interactive emoji, or upload your own device photo.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingAvatar}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-800 text-xs font-black transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-800 text-xs font-black transition-all cursor-pointer shadow-2xs"
               >
                 {isUploadingAvatar ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-brand-600" />}
-                <span>{isUploadingAvatar ? 'Uploading...' : 'Upload Photo from Device'}</span>
+                <span>{isUploadingAvatar ? 'Uploading...' : 'Upload Device Photo'}</span>
               </button>
             </div>
 
             <div className="flex items-center gap-6 flex-wrap">
-              <div className="w-20 h-20 rounded-2xl bg-slate-200 border-2 border-brand-500 flex items-center justify-center text-slate-800 font-black text-2xl shrink-0 overflow-hidden shadow-md">
-                {avatarUrl ? (
+              {/* Main Avatar Preview */}
+              <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-indigo-50 to-brand-50 border-2 border-brand-500 flex items-center justify-center text-slate-800 font-black text-4xl shrink-0 overflow-hidden shadow-md">
+                {avatarUrl?.startsWith('http') || avatarUrl?.startsWith('/uploads') || avatarUrl?.startsWith('data:') ? (
                   <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                ) : avatarUrl ? (
+                  <span className="text-4xl leading-none select-none drop-shadow-sm">{avatarUrl}</span>
                 ) : (
                   fullName.charAt(0) || 'U'
                 )}
               </div>
 
+              {/* 3D Snapchat Stickers Carousel/Grid */}
               <div className="space-y-2 flex-1 min-w-[280px]">
-                <p className="text-xs font-bold text-slate-600">Select an official portrait preset:</p>
-                <div className="flex items-center gap-3 flex-wrap">
-                  {PRESET_AVATARS.map((url, idx) => (
+                <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <span>3D Snapchat & Bitmoji Character Stickers:</span>
+                </p>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {STICKER_AVATARS.map((sticker, idx) => (
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setAvatarUrl(url)}
-                      className={`w-12 h-12 rounded-2xl overflow-hidden border-2 transition-all hover:scale-105 shadow-2xs ${
-                        avatarUrl === url
-                          ? 'border-brand-600 ring-4 ring-brand-500/20 scale-105'
+                      title={sticker.label}
+                      onClick={() => setAvatarUrl(sticker.url)}
+                      className={`w-11 h-11 rounded-2xl overflow-hidden border-2 bg-white transition-all hover:scale-110 shadow-2xs cursor-pointer ${
+                        avatarUrl === sticker.url
+                          ? 'border-brand-600 ring-4 ring-brand-500/25 scale-105 bg-brand-50'
                           : 'border-slate-300 hover:border-slate-400'
                       }`}
                     >
-                      <img src={url} alt={`Preset ${idx + 1}`} className="w-full h-full object-cover" />
+                      <img src={sticker.url} alt={sticker.label} className="w-full h-full object-cover p-0.5" />
                     </button>
                   ))}
                 </div>
               </div>
             </div>
 
+            {/* Interactive Emoji & Mascot Grid */}
+            <div className="pt-3 border-t border-slate-200/70 space-y-2">
+              <p className="text-xs font-bold text-slate-700">Tap to select an Emoji Mascot:</p>
+              <div className="flex items-center gap-2 flex-wrap">
+                {EMOJI_PRESETS.map((emojiChar, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setAvatarUrl(emojiChar)}
+                    className={`w-10 h-10 rounded-2xl text-xl flex items-center justify-center transition-all hover:scale-125 cursor-pointer shadow-2xs ${
+                      avatarUrl === emojiChar
+                        ? 'bg-brand-600 text-white ring-4 ring-brand-500/25 scale-110 shadow-sm'
+                        : 'bg-white border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {emojiChar}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Custom Emoji / Photo URL Input */}
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">
-                Or enter a custom Image URL (HTTPS):
+                Custom Emoji or Image URL:
               </label>
               <input
-                type="url"
+                type="text"
                 value={avatarUrl}
                 onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 font-mono"
+                placeholder="Type any emoji like 💼 or paste https://..."
+                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 font-mono shadow-2xs"
               />
             </div>
           </div>
@@ -666,7 +713,7 @@ export const Settings: React.FC = () => {
           </div>
 
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-4">
-            {isAdmin && (
+            {isPrimaryAdmin && (
               <button
                 type="button"
                 onClick={() => setIsDeleteModalOpen(true)}
@@ -718,127 +765,110 @@ export const Settings: React.FC = () => {
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
-                Current Password <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
-                required
-              />
-            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono shadow-2xs"
+                  placeholder="••••••••"
+                  required
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
-                New Password <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
-                required
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                  New Password
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono shadow-2xs"
+                  placeholder="At least 8 characters"
+                  required
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
-                Confirm New Password <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-medium"
-                required
-              />
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-2">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono shadow-2xs"
+                  placeholder="Confirm new password"
+                  required
+                />
+              </div>
             </div>
 
             <button
               type="submit"
               disabled={isChangingPassword}
-              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-all"
+              className="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-extrabold shadow-md transition-all cursor-pointer"
             >
               {isChangingPassword ? 'Updating Password...' : 'Update Password'}
             </button>
           </form>
 
-          {/* 2FA & Session Security Info */}
-          <div className="space-y-6">
-            <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-4 shadow-sm">
-              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-                <Smartphone className="w-5 h-5 text-brand-600" />
-                <h3 className="text-lg font-extrabold text-slate-900">Phone & Email OTP 2-Factor Authentication</h3>
+          {/* 2FA Card */}
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-6 shadow-sm flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <div>
+                  <h3 className="text-lg font-extrabold text-slate-900">Two-Factor Authentication</h3>
+                  <p className="text-xs text-slate-500 font-medium">Extra security for statutory compliance data.</p>
+                </div>
               </div>
 
-              <p className="text-sm text-slate-600 leading-relaxed font-medium">
-                Passwordless one-time verification codes are enabled for your registered phone (<strong className="text-slate-900 font-mono">{phone}</strong>). You can sign in using 6-digit OTP tokens sent directly to your device.
-              </p>
-
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <ShieldCheck className="w-6 h-6 text-emerald-600 shrink-0" />
-                  <div>
-                    <span className="font-extrabold text-sm block">OTP Authentication Active</span>
-                    <span className="text-xs text-emerald-700">Protected with 5-minute cryptographic expiry</span>
-                  </div>
+              <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-3">
+                <Smartphone className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-sm font-extrabold text-emerald-950">Email & SMS Instant OTP Active</h4>
+                  <p className="text-xs text-emerald-800 font-medium mt-0.5 leading-relaxed">
+                    Secure 6-digit OTPs are dispatched for device logins, sensitive filing exports, and firm configurations.
+                  </p>
                 </div>
-                <span className="text-xs font-mono font-extrabold text-emerald-800 bg-emerald-200 px-2.5 py-1 rounded-lg">
-                  ENABLED
-                </span>
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-3 shadow-sm font-mono text-xs">
-              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3 font-sans">
-                <Shield className="w-5 h-5 text-slate-700" />
-                <h3 className="text-base font-extrabold text-slate-900">Active Session Security Metadata</h3>
-              </div>
-
-              <div className="space-y-2 pt-1 text-slate-700">
-                <div className="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-slate-500 font-sans">Role Level:</span>
-                  <span className="font-bold text-slate-900 uppercase">{user?.role}</span>
-                </div>
-                <div className="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-slate-500 font-sans">Account Status:</span>
-                  <span className="text-emerald-700 font-bold">Active & Verified</span>
-                </div>
-                <div className="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-slate-500 font-sans">JWT Signature:</span>
-                  <span className="font-bold text-brand-800">HS256 Verified</span>
-                </div>
-              </div>
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500">2FA System Protection</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full">
+                <Check className="w-3.5 h-3.5" /> Active & Enforced
+              </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 4: Notifications & Statutory Reminders */}
+      {/* TAB 4: Automated Alerts & Notifications */}
       {activeTab === 'notifications' && (
         <div className="bg-white rounded-3xl border border-slate-200/90 p-8 space-y-6 shadow-sm">
-          <div className="border-b border-slate-100 pb-5">
-            <h3 className="text-xl font-black text-slate-900 flex items-center gap-2.5">
-              <BellRing className="w-5 h-5 text-cyan-600" />
-              <span>Statutory Compliance Reminders & Client Alert Settings</span>
-            </h3>
-            <p className="text-sm text-slate-500 font-medium mt-0.5">
-              Configure automated client reminders and staff notification thresholds for upcoming GST, TDS, and ITR deadlines.
-            </p>
+          <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+            <BellRing className="w-5 h-5 text-brand-600" />
+            <div>
+              <h3 className="text-xl font-black text-slate-900">Statutory Deadline & Compliance Alerts</h3>
+              <p className="text-sm text-slate-500 font-medium">
+                Configure automated early-warning reminders for GST, TDS, and ITR cutoffs.
+              </p>
+            </div>
           </div>
 
           <div className="space-y-4">
             <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-200">
               <div className="space-y-0.5">
-                <p className="text-sm font-extrabold text-slate-900">Email Due Date Alerts</p>
+                <p className="text-sm font-extrabold text-slate-900">Email Digest & Task Reminders</p>
                 <p className="text-xs text-slate-500 font-medium">
-                  Receive email digest of tasks approaching statutory due dates (7th, 11th, 20th).
+                  Receive daily morning digest of tasks due in the next 3 days.
                 </p>
               </div>
               <input
@@ -851,9 +881,9 @@ export const Settings: React.FC = () => {
 
             <div className="flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-200">
               <div className="space-y-0.5">
-                <p className="text-sm font-extrabold text-slate-900">WhatsApp Document Reminder Integration</p>
+                <p className="text-sm font-extrabold text-slate-900">Instant Escalation Alerts</p>
                 <p className="text-xs text-slate-500 font-medium">
-                  Enable 1-click WhatsApp reminder template generation for clients with pending purchase registers.
+                  Notify assigned members when a task status is changed or remarked.
                 </p>
               </div>
               <input
@@ -863,63 +893,61 @@ export const Settings: React.FC = () => {
                 className="w-5 h-5 text-brand-600 rounded cursor-pointer"
               />
             </div>
-
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <label className="block text-sm font-extrabold text-slate-900">
-                Advance Alert Threshold (Days before Statutory Cutoff)
-              </label>
-              <select
-                value={overdueThresholdDays}
-                onChange={(e) => setOverdueThresholdDays(e.target.value)}
-                className="bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 font-bold focus:outline-none focus:border-brand-500"
-              >
-                <option value="1">1 Day in advance</option>
-                <option value="3">3 Days in advance (Recommended)</option>
-                <option value="5">5 Days in advance</option>
-                <option value="7">7 Days in advance (1 week prior)</option>
-              </select>
-            </div>
           </div>
         </div>
       )}
 
-      {/* Danger Zone: Practice Firm & Account Deletion */}
-      <div className="bg-white rounded-3xl border border-rose-200 p-7 sm:p-8 space-y-5 shadow-sm">
-        <div className="flex items-center justify-between border-b border-rose-100 pb-4 flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
-              <Trash2 className="w-5 h-5" />
+      {/* Danger Zone: Practice Firm & Account Deletion (Restricted to Primary Practice Manager) */}
+      {isPrimaryAdmin ? (
+        <div className="bg-white rounded-3xl border border-rose-200 p-7 sm:p-8 space-y-5 shadow-sm">
+          <div className="flex items-center justify-between border-b border-rose-100 pb-4 flex-wrap gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">
+                  Delete Practice Firm & Manager Account
+                </h3>
+                <p className="text-xs text-slate-500 font-medium">
+                  15-Day Temporary Deletion Grace Period with Automatic Recovery on Login
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base font-black text-slate-900">
-                {isAdmin ? 'Delete Practice Firm & Manager Account' : 'Delete User Account'}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium">
-                15-Day Temporary Deletion Grace Period with Automatic Recovery on Login
-              </p>
-            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsDeleteModalOpen(true)}
+              className="px-5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-black transition-all cursor-pointer shadow-2xs flex items-center gap-2"
+            >
+              <Trash2 className="w-4 h-4 text-rose-600" />
+              <span>Delete Practice Firm...</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsDeleteModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-black transition-all cursor-pointer shadow-2xs flex items-center gap-2"
-          >
-            <Trash2 className="w-4 h-4 text-rose-600" />
-            <span>{isAdmin ? 'Delete Practice Firm...' : 'Delete My Account...'}</span>
-          </button>
+          <div className="p-4 rounded-2xl bg-rose-50/50 border border-rose-100 text-xs text-rose-800 space-y-1.5 leading-relaxed font-medium">
+            <p>
+              <strong>How deletion works:</strong> When you delete your practice firm, it is placed into a <strong>temporary 15-day archived recovery state</strong> after 6-digit OTP verification.
+            </p>
+            <ul className="space-y-1 list-disc list-inside">
+              <li>If you sign in anytime within 15 days, your firm, clients, team members, and tasks are <strong>instantly restored</strong>.</li>
+              <li>If no login occurs within 15 days, the database cascading delete permanently wipes all practice records.</li>
+            </ul>
+          </div>
         </div>
-
-        <div className="p-4 rounded-2xl bg-rose-50/50 border border-rose-100 text-xs text-rose-800 space-y-1.5 leading-relaxed font-medium">
-          <p>
-            <strong>How deletion works:</strong> When you delete your account, it is placed into a <strong>temporary 15-day archived recovery state</strong> after OTP verification.
-          </p>
-          <ul className="space-y-1 list-disc list-inside">
-            <li>If you sign in anytime within 15 days, your account and practice records are <strong>instantly restored</strong>.</li>
-            <li>If no login occurs within 15 days, all practice folders, client GSTINs, and compliance records are permanently purged.</li>
-          </ul>
+      ) : isCoManager ? (
+        <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center gap-4 text-xs font-medium text-slate-600 shadow-2xs">
+          <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="font-extrabold text-slate-900 text-sm">Co-Manager Security Policy</p>
+            <p className="mt-0.5 text-slate-500">
+              You have full operational control over compliance tasks, clients, and team members. However, practice firm deletion is exclusively restricted to the Primary Practice Manager.
+            </p>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* In-app Email Verification Modal */}
       <EmailVerificationModal

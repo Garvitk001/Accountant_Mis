@@ -41,6 +41,7 @@ def apply_schema_migrations():
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(100);",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;",
+                    "ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'co_manager';",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS phone VARCHAR(50);",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS city VARCHAR(100);",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE;",

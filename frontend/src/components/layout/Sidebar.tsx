@@ -7,6 +7,7 @@ import {
   LogOut,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   UserCheck,
   Users,
   Settings as SettingsIcon,
@@ -122,8 +123,10 @@ export const Sidebar: React.FC<Props> = ({ currentTab, onTabChange, onOpenRecurr
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 overflow-hidden">
             <div className="w-10 h-10 rounded-xl bg-brand-700 flex items-center justify-center text-white font-bold text-sm shrink-0 overflow-hidden shadow-xs">
-              {user?.avatar_url ? (
+              {user?.avatar_url?.startsWith('http') || user?.avatar_url?.startsWith('/uploads') || user?.avatar_url?.startsWith('data:') ? (
                 <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
+              ) : user?.avatar_url ? (
+                <span className="text-xl leading-none select-none">{user.avatar_url}</span>
               ) : (
                 user?.full_name?.charAt(0) || 'U'
               )}
@@ -133,9 +136,13 @@ export const Sidebar: React.FC<Props> = ({ currentTab, onTabChange, onOpenRecurr
                 {user?.full_name}
               </p>
               <div className="flex items-center gap-1 mt-0.5">
-                {isAdmin ? (
+                {user?.role === 'admin' ? (
                   <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                     <Shield className="w-3.5 h-3.5 text-amber-600" /> Practice Manager
+                  </span>
+                ) : user?.role === 'co_manager' ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                    <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" /> Co-Manager
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">

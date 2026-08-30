@@ -92,11 +92,19 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         )
     return user
 
+def require_manager(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role not in (UserRole.ADMIN, UserRole.CO_MANAGER):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Managerial privileges required for this action."
+        )
+    return current_user
+
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrative privileges required for this action."
+            detail="Primary Practice Manager privileges required for this action."
         )
     return current_user
 
@@ -881,6 +889,12 @@ def send_delete_account_otp(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission Denied: Only the Primary Practice Manager can delete the practice firm. Co-Managers do not have firm deletion authority."
+        )
+
     clean_email = current_user.email.lower().strip()
     otp_code = generate_secure_otp()
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=120)
@@ -924,6 +938,12 @@ def verify_and_delete_account(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission Denied: Only the Primary Practice Manager can delete the practice firm."
+        )
+
     clean_email = current_user.email.lower().strip()
     submitted_otp = req.otp.strip()
     now = datetime.now(timezone.utc)

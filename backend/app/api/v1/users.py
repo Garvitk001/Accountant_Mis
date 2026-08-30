@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, or_
 from app.core.database import get_db
 from app.core.security import verify_password, get_password_hash
-from app.api.v1.auth import get_current_user, require_admin
+from app.api.v1.auth import get_current_user, require_admin, require_manager
 from app.models.user import User, UserRole
 from app.models.task import Task, TaskStatus
 from app.models.remark import TaskRemark
@@ -96,7 +96,7 @@ def change_password(
 @router.get("/team-stats", response_model=TeamManagementResponse)
 def get_team_management_stats(
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    admin_user: User = Depends(require_manager),
 ):
     # Fetch all users scoped to this firm
     users_q = db.query(User)
@@ -302,7 +302,7 @@ def get_full_audit_trail(
 def get_user_tasks(
     user_id: str,
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    admin_user: User = Depends(require_manager),
 ):
     tasks_q = (
         db.query(Task)
@@ -320,7 +320,7 @@ def update_team_member(
     user_id: str,
     user_in: UserAdminUpdate,
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    admin_user: User = Depends(require_manager),
 ):
     target_user = db.query(User).filter(User.id == user_id).first()
     if not target_user:
@@ -355,7 +355,7 @@ def update_team_member(
 def create_team_member(
     user_in: UserCreate,
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    admin_user: User = Depends(require_manager),
 ):
     existing = db.query(User).filter(User.email == user_in.email.lower().strip()).first()
     if existing:
