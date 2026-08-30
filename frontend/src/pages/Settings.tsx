@@ -665,10 +665,21 @@ export const Settings: React.FC = () => {
             />
           </div>
 
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-4">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsDeleteModalOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-black transition-all cursor-pointer shadow-2xs"
+              >
+                <Trash2 className="w-4 h-4 text-rose-600" />
+                <span>Delete Practice Firm & Account...</span>
+              </button>
+            )}
+
             <button
               type="submit"
-              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all"
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all cursor-pointer ml-auto"
             >
               <Save className="w-4 h-4" />
               <span>Save Firm Profile</span>
