@@ -121,7 +121,7 @@ def get_team_management_stats(
     recent_activities = [
         ActivityLogItem(
             id=r.id,
-            timestamp=r.created_at,
+            timestamp=r.created_at.replace(tzinfo=timezone.utc) if r.created_at and r.created_at.tzinfo is None else r.created_at,
             user_id=r.user_id,
             user_name=r.user.full_name if r.user else "Staff",
             user_role=r.user.role.value if r.user else "staff",
@@ -201,7 +201,7 @@ def get_full_audit_trail(
     return [
         ActivityLogItem(
             id=r.id,
-            timestamp=r.created_at,
+            timestamp=r.created_at.replace(tzinfo=timezone.utc) if r.created_at and r.created_at.tzinfo is None else r.created_at,
             user_id=r.user_id,
             user_name=r.user.full_name if r.user else "Staff",
             user_role=r.user.role.value if r.user else "staff",
