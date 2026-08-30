@@ -243,6 +243,48 @@ def verify_email(req: VerifyEmailRequest, request: Request, db: Session = Depend
         user=user,
     )
 
+# 0b. Authenticated User - Send Email Verification OTP
+@router.post("/email/send-otp", response_model=OTPResponse)
+def send_email_verification_otp(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    email_clean = current_user.email.lower().strip()
+
+    # Invalidate previous unspent OTPs for this email
+    db.query(UserOTP).filter(
+        UserOTP.identifier == email_clean,
+        UserOTP.is_used == False
+    ).update({"is_used": True})
+
+    otp_code = generate_secure_otp()
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
+
+    otp_record = UserOTP(
+        user_id=current_user.id,
+        identifier=email_clean,
+        otp_code=otp_code,
+        expires_at=expires_at,
+        attempts=0,
+        is_used=False,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    firm_name = current_user.firm.name if current_user.firm else "Tax & Audit MIS"
+    send_verification_email(email_clean, current_user.full_name, current_user.id, otp_code, firm_name)
+
+    log_security_event(
+        db, "EMAIL_VERIFY_REQUESTED", f"Email verification OTP dispatched for {email_clean}", user_id=current_user.id, request=request
+    )
+
+    return OTPResponse(
+        identifier=email_clean,
+        message=f"6-digit verification code sent to {email_clean}. Valid for 45 seconds.",
+        expires_in_seconds=45,
+    )
+
 # 1. Email + Password Login (Argon2 Hashed Verification)
 @router.post("/login", response_model=AuthResponse)
 def login(login_data: UserLogin, request: Request, db: Session = Depends(get_db)):

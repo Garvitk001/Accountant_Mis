@@ -180,6 +180,10 @@ export const authApi = {
     });
     return res.data;
   },
+  sendEmailVerificationOtp: async () => {
+    const res = await apiClient.post<OTPResponseData>('/auth/email/send-otp');
+    return res.data;
+  },
   verifyEmail: async (email: string, otp_or_token: string) => {
     const res = await apiClient.post<{ message: string; is_verified: boolean; user?: User }>('/auth/verify-email', {
       email,

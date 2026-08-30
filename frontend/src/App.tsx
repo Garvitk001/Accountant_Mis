@@ -20,6 +20,7 @@ import { LandingPage } from './pages/LandingPage';
 import { Register } from './pages/Register';
 import { VerifyEmail } from './pages/VerifyEmail';
 import { DevConsole } from './pages/DevConsole';
+import { EmailVerificationModal } from './components/modals/EmailVerificationModal';
 import { Task, Client, User } from './types';
 import { clientsApi, authApi } from './services/api';
 
@@ -79,6 +80,7 @@ export function AppContent() {
   const [selectedClientForDrawer, setSelectedClientForDrawer] = useState<Client | null>(null);
 
   const [isRecurringModalOpen, setIsRecurringModalOpen] = useState(false);
+  const [isEmailVerificationModalOpen, setIsEmailVerificationModalOpen] = useState(false);
 
   // Global cache of clients & users for dropdowns
   const [allClients, setAllClients] = useState<Client[]>([]);
@@ -227,23 +229,20 @@ export function AppContent() {
           onOpenRecurring={() => setIsRecurringModalOpen(true)}
         />
 
-        {/* Unverified Email Warning Banner for Admin */}
-        {user?.role === 'admin' && !user?.is_email_verified && user?.email !== 'admin@camis.in' && (
+        {/* Unverified Email Warning Banner for All Users */}
+        {user && !user?.is_email_verified && user?.email !== 'admin@camis.in' && (
           <div className="bg-amber-500/15 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 flex-wrap">
             <div className="flex items-center gap-2 font-medium">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
               <span>
-                <strong>Action Required:</strong> Please verify your practice admin email (<strong>{user.email}</strong>) to unlock creating clients and compliance tasks.
+                <strong>Action Required:</strong> Please verify your official email (<strong>{user.email}</strong>) to activate all practice workspace features.
               </span>
             </div>
             <button
-              onClick={() => {
-                setVerifyEmailParams({ email: user.email });
-                setUnauthView('verify_email');
-              }}
-              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-lg shadow-xs transition-colors cursor-pointer"
+              onClick={() => setIsEmailVerificationModalOpen(true)}
+              className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              Verify Email with OTP ➔
+              <span>Verify Email with OTP ➔</span>
             </button>
           </div>
         )}
@@ -364,6 +363,14 @@ export function AppContent() {
           }}
         />
       )}
+
+      <EmailVerificationModal
+        isOpen={isEmailVerificationModalOpen}
+        onClose={() => setIsEmailVerificationModalOpen(false)}
+        onSuccess={() => {
+          refreshGlobalData();
+        }}
+      />
     </div>
   );
 }

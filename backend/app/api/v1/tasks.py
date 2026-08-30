@@ -108,18 +108,20 @@ def get_tasks(
 
 from app.models.audit import AuditLog
 
+def check_user_email_verified(user: User):
+    if not user.is_email_verified and user.email != "admin@camis.in":
+        raise HTTPException(
+            status_code=403,
+            detail="Please verify your official email address with the 6-digit OTP code before performing compliance operations."
+        )
+
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(
     task_in: TaskCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Enforce mandatory email verification for practice admins (except initial demo admin)
-    if current_user.role == UserRole.ADMIN and not current_user.is_email_verified and current_user.email != "admin@camis.in":
-        raise HTTPException(
-            status_code=403,
-            detail="Please verify your administrator email address with the 6-digit OTP code before creating compliance tasks."
-        )
+    check_user_email_verified(current_user)
 
     client = db.query(Client).filter(Client.id == task_in.client_id).first()
     if not client:
@@ -189,6 +191,7 @@ def update_task(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    check_user_email_verified(current_user)
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -230,6 +233,7 @@ def update_task_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    check_user_email_verified(current_user)
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -271,6 +275,7 @@ def delete_task(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
+    check_user_email_verified(current_user)
     task = db.query(Task).options(joinedload(Task.client)).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -295,6 +300,7 @@ def add_task_remark(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    check_user_email_verified(current_user)
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -323,6 +329,7 @@ async def upload_task_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    check_user_email_verified(current_user)
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")

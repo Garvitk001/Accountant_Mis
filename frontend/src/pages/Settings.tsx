@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
+import { EmailVerificationModal } from '../components/modals/EmailVerificationModal';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
@@ -42,6 +43,7 @@ export const Settings: React.FC = () => {
   // Profile Form State
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [email] = useState(user?.email || '');
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [phone, setPhone] = useState(user?.phone || '+91 98200 12345');
   const [city, setCity] = useState(user?.city || 'Mumbai Office');
   const [designation, setDesignation] = useState(user?.designation || (isAdmin ? 'Principal Accountant & Practice Lead' : 'Senior Tax Associate'));
@@ -373,14 +375,23 @@ export const Settings: React.FC = () => {
                   Official Login Email (Immutable)
                 </label>
                 {user?.is_email_verified ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    Verified
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full border border-emerald-300">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    Verified ✓
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                    Pending Verification
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                      Pending Verification
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsEmailModalOpen(true)}
+                      className="text-xs font-bold text-amber-800 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-2.5 py-0.5 rounded-lg border border-amber-300 transition-colors cursor-pointer"
+                    >
+                      Verify Now ➔
+                    </button>
+                  </div>
                 )}
               </div>
               <input
@@ -787,6 +798,12 @@ export const Settings: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* In-app Email Verification Modal */}
+      <EmailVerificationModal
+        isOpen={isEmailModalOpen}
+        onClose={() => setIsEmailModalOpen(false)}
+      />
     </div>
   );
 };
