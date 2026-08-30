@@ -20,7 +20,9 @@ class User(Base):
     role = Column(SAEnum(UserRole, values_callable=lambda x: [e.value for e in x]), default=UserRole.STAFF, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     
-    # Profile & Bio details
+    # Verification & Profile details
+    is_email_verified = Column(Boolean, default=False, nullable=False)
+    is_phone_verified = Column(Boolean, default=False, nullable=False)
     phone = Column(String(20), nullable=True)
     city = Column(String(100), nullable=True)
     designation = Column(String(100), nullable=True)

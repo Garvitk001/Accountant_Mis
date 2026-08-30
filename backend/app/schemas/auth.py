@@ -23,11 +23,26 @@ class OTPResponse(BaseModel):
     identifier: str
     message: str
     expires_in_seconds: int = 300
-    mock_otp: Optional[str] = None  # Returned for instant dev/sandbox testing
 
 class OTPVerifyRequest(BaseModel):
     identifier: str = Field(..., description="Registered Email or Phone number")
     otp: str = Field(..., min_length=6, max_length=6, description="6-digit OTP code")
+
+class VerifyEmailRequest(BaseModel):
+    email: EmailStr = Field(..., description="Email address to verify")
+    otp_or_token: str = Field(..., min_length=6, description="6-digit verification code or token")
+
+class VerifyEmailResponse(BaseModel):
+    message: str
+    is_verified: bool
+    user: Optional[UserOut] = None
+
+class PhoneOTPRequest(BaseModel):
+    phone: str = Field(..., min_length=10, description="Mobile number to verify")
+
+class PhoneOTPVerify(BaseModel):
+    phone: str = Field(..., min_length=10, description="Mobile number")
+    otp: str = Field(..., min_length=6, max_length=6, description="6-digit SMS verification code")
 
 class ForgotPasswordRequest(BaseModel):
     identifier: str = Field(..., description="Registered Email or Phone number for password reset")

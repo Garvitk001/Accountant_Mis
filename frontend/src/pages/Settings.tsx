@@ -368,9 +368,21 @@ export const Settings: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
-                Official Login Email (Immutable)
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700">
+                  Official Login Email (Immutable)
+                </label>
+                {user?.is_email_verified ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    Verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                    Pending Verification
+                  </span>
+                )}
+              </div>
               <input
                 type="email"
                 value={email}
@@ -396,9 +408,21 @@ export const Settings: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700 mb-2">
-                Phone Number (OTP & SMS)
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-700">
+                  Phone Number (OTP & SMS)
+                </label>
+                {user?.is_phone_verified ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    Verified
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-bold text-slate-500">
+                    SMS 2FA
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
                 value={phone}

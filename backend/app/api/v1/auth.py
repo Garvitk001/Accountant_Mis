@@ -27,11 +27,20 @@ from app.schemas.auth import (
     OTPRequest,
     OTPResponse,
     OTPVerifyRequest,
+    VerifyEmailRequest,
+    VerifyEmailResponse,
+    PhoneOTPRequest,
+    PhoneOTPVerify,
     ForgotPasswordRequest,
     ForgotPasswordReset,
     RefreshTokenRequest,
     AuthResponse,
     AuditLogOut,
+)
+from app.services.email_service import (
+    send_verification_email,
+    send_otp_email,
+    dispatch_sms_otp,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -109,7 +118,7 @@ def register_new_practice(req: RegisterRequest, request: Request, db: Session = 
     db.add(new_firm)
     db.flush()  # populate new_firm.id
 
-    # Create Practice Admin User
+    # Create Practice Admin User (Default unverified until email confirmation)
     new_admin = User(
         firm_id=new_firm.id,
         email=email_clean,
@@ -117,6 +126,8 @@ def register_new_practice(req: RegisterRequest, request: Request, db: Session = 
         full_name=req.full_name.strip(),
         role=UserRole.ADMIN,
         is_active=True,
+        is_email_verified=False,
+        is_phone_verified=False,
         phone=req.phone.strip() if req.phone else None,
         city=req.city.strip() if req.city else None,
         designation=req.designation.strip() if req.designation else "Principal Accountant & Practice Head",
@@ -127,12 +138,35 @@ def register_new_practice(req: RegisterRequest, request: Request, db: Session = 
     db.commit()
     db.refresh(new_admin)
 
+    # Generate 6-digit Email Verification OTP & Token
+    otp_code = generate_secure_otp()
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+    otp_record = UserOTP(
+        user_id=new_admin.id,
+        identifier=email_clean,
+        otp_code=otp_code,
+        expires_at=expires_at,
+        attempts=0,
+        is_used=False,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    # Dispatch Verification Email with link & code
+    send_verification_email(
+        to_email=new_admin.email,
+        recipient_name=new_admin.full_name,
+        verification_token=new_admin.id,
+        otp_code=otp_code,
+        firm_name=new_firm.name,
+    )
+
     # Issue JWT tokens for instant onboarding
     access_token = create_access_token(subject=new_admin.id, role=new_admin.role.value)
     refresh_token = create_refresh_token(subject=new_admin.id, role=new_admin.role.value)
 
     log_security_event(
-        db, "PRACTICE_REGISTERED", f"New practice '{new_firm.name}' created by {new_admin.full_name} ({email_clean})", user_id=new_admin.id, request=request
+        db, "PRACTICE_REGISTERED", f"New practice '{new_firm.name}' created by {new_admin.full_name} ({email_clean}) - Verification email dispatched", user_id=new_admin.id, request=request
     )
 
     return {
@@ -141,6 +175,58 @@ def register_new_practice(req: RegisterRequest, request: Request, db: Session = 
         "token_type": "bearer",
         "user": new_admin,
     }
+
+# 0b. Verify Email Address (Via Link Token or 6-Digit OTP)
+@router.post("/verify-email", response_model=VerifyEmailResponse)
+def verify_email(req: VerifyEmailRequest, request: Request, db: Session = Depends(get_db)):
+    email_clean = req.email.lower().strip()
+    user = db.query(User).filter(User.email == email_clean).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    token_or_code = req.otp_or_token.strip()
+
+    # Check 1: Match by user_id token
+    is_valid = (user.id == token_or_code)
+
+    # Check 2: Match by 6-digit OTP
+    if not is_valid:
+        now_utc = datetime.now(timezone.utc)
+        otp_record = (
+            db.query(UserOTP)
+            .filter(
+                UserOTP.identifier == email_clean,
+                UserOTP.is_used == False,
+                UserOTP.otp_code == token_or_code,
+            )
+            .order_by(desc(UserOTP.created_at))
+            .first()
+        )
+        if otp_record:
+            rec_exp = otp_record.expires_at
+            if rec_exp.tzinfo is None:
+                rec_exp = rec_exp.replace(tzinfo=timezone.utc)
+            if now_utc <= rec_exp:
+                is_valid = True
+                otp_record.is_used = True
+                db.commit()
+
+    if not is_valid:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification link/code. Please request a new one.")
+
+    user.is_email_verified = True
+    db.commit()
+    db.refresh(user)
+
+    log_security_event(
+        db, "EMAIL_VERIFIED", f"Email address {user.email} successfully verified for {user.full_name}", user_id=user.id, request=request
+    )
+
+    return VerifyEmailResponse(
+        message="Email address verified successfully! Your practice account is fully active.",
+        is_verified=True,
+        user=user,
+    )
 
 # 1. Email + Password Login (Argon2 Hashed Verification)
 @router.post("/login", response_model=AuthResponse)
@@ -268,16 +354,132 @@ def request_otp(req: OTPRequest, request: Request, db: Session = Depends(get_db)
     db.add(otp_record)
     db.commit()
 
+    # Dispatch to Email and/or SMS
+    if "@" in identifier:
+        send_otp_email(user.email, user.full_name, otp_code, "Login")
+    else:
+        dispatch_sms_otp(identifier, otp_code, "Login")
+        if user.email:
+            send_otp_email(user.email, user.full_name, otp_code, "Login (SMS Backup)")
+
     log_security_event(
-        db, "OTP_GENERATED", f"6-Digit OTP requested for identifier: {identifier}", user_id=user.id, request=request
+        db, "OTP_GENERATED", f"6-Digit OTP requested for identifier: {identifier} - Dispatched to contact", user_id=user.id, request=request
     )
 
     return OTPResponse(
         identifier=identifier,
-        message="6-digit verification code has been dispatched. Valid for 5 minutes.",
+        message="6-digit verification code has been dispatched to your registered email/phone. Valid for 5 minutes.",
         expires_in_seconds=300,
-        mock_otp=otp_code,
     )
+
+# 3b. Authenticated User - Send Mobile Phone Verification OTP
+@router.post("/phone/send-otp", response_model=OTPResponse)
+def send_phone_verification_otp(
+    req: PhoneOTPRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    norm_phone = normalize_phone(req.phone)
+    if not norm_phone or len(norm_phone) < 10:
+        raise HTTPException(status_code=400, detail="Invalid mobile number format. Please provide a valid 10-digit number.")
+
+    # Invalidate previous unspent OTPs for this phone
+    db.query(UserOTP).filter(
+        UserOTP.identifier == req.phone,
+        UserOTP.is_used == False
+    ).update({"is_used": True})
+
+    otp_code = generate_secure_otp()
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+
+    otp_record = UserOTP(
+        user_id=current_user.id,
+        identifier=req.phone.strip(),
+        otp_code=otp_code,
+        expires_at=expires_at,
+        attempts=0,
+        is_used=False,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    # Dispatch SMS and Email backup
+    dispatch_sms_otp(req.phone, otp_code, "Mobile Phone Verification")
+    if current_user.email:
+        send_otp_email(current_user.email, current_user.full_name, otp_code, "Mobile Phone Verification")
+
+    log_security_event(
+        db, "PHONE_VERIFY_REQUESTED", f"Phone verification OTP dispatched for {req.phone}", user_id=current_user.id, request=request
+    )
+
+    return OTPResponse(
+        identifier=req.phone,
+        message=f"6-digit verification code sent to {req.phone}. Valid for 5 minutes.",
+        expires_in_seconds=300,
+    )
+
+# 3c. Authenticated User - Verify Mobile Phone OTP
+@router.post("/phone/verify-otp")
+def verify_phone_otp(
+    req: PhoneOTPVerify,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    phone_clean = req.phone.strip()
+    submitted_otp = req.otp.strip()
+    now_utc = datetime.now(timezone.utc)
+
+    otp_record = (
+        db.query(UserOTP)
+        .filter(
+            UserOTP.identifier == phone_clean,
+            UserOTP.user_id == current_user.id,
+            UserOTP.is_used == False,
+        )
+        .order_by(desc(UserOTP.created_at))
+        .first()
+    )
+
+    if not otp_record:
+        raise HTTPException(status_code=400, detail="No active phone verification request found.")
+
+    rec_exp = otp_record.expires_at
+    if rec_exp.tzinfo is None:
+        rec_exp = rec_exp.replace(tzinfo=timezone.utc)
+
+    if now_utc > rec_exp:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="Verification code has expired. Request a new OTP.")
+
+    if otp_record.attempts >= 4:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="Maximum attempts exceeded.")
+
+    if otp_record.otp_code != submitted_otp:
+        otp_record.attempts += 1
+        db.commit()
+        remaining = 4 - otp_record.attempts
+        raise HTTPException(status_code=400, detail=f"Invalid OTP code. {remaining} attempt(s) remaining.")
+
+    otp_record.is_used = True
+    current_user.phone = phone_clean
+    current_user.is_phone_verified = True
+    db.commit()
+    db.refresh(current_user)
+
+    log_security_event(
+        db, "PHONE_VERIFIED", f"Phone {phone_clean} verified successfully for {current_user.full_name}", user_id=current_user.id, request=request
+    )
+
+    return {
+        "status": "success",
+        "message": f"Mobile number {phone_clean} verified and saved to your profile successfully!",
+        "user": current_user,
+    }
 
 # 4. Verify 6-Digit OTP and Issue JWT Tokens
 @router.post("/otp/verify", response_model=AuthResponse)
@@ -404,15 +606,22 @@ def forgot_password_request(req: ForgotPasswordRequest, request: Request, db: Se
     db.add(otp_record)
     db.commit()
 
+    # Dispatch Password Reset OTP
+    if "@" in identifier:
+        send_otp_email(user.email, user.full_name, otp_code, "Password Reset")
+    else:
+        dispatch_sms_otp(identifier, otp_code, "Password Reset")
+        if user.email:
+            send_otp_email(user.email, user.full_name, otp_code, "Password Reset (SMS Backup)")
+
     log_security_event(
-        db, "FORGOT_PASSWORD_REQUEST", f"Password reset OTP generated for {identifier}", user_id=user.id, request=request
+        db, "FORGOT_PASSWORD_REQUEST", f"Password reset OTP generated for {identifier} - Dispatched to contact", user_id=user.id, request=request
     )
 
     return OTPResponse(
         identifier=identifier,
-        message="Password reset verification code dispatched. Valid for 5 minutes.",
+        message="Password reset verification code dispatched to your registered contact. Valid for 5 minutes.",
         expires_in_seconds=300,
-        mock_otp=otp_code,
     )
 
 # 4c. Forgot Password - Verify Code and Update Password

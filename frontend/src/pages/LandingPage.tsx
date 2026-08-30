@@ -122,13 +122,13 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
   };
 
   return (
-    <div className="min-h-screen bg-[#07090E] text-slate-100 font-sans selection:bg-brand-500 selection:text-white scroll-smooth relative overflow-x-hidden">
+    <div className="w-full min-h-screen bg-[#07090E] text-slate-100 font-sans selection:bg-brand-500 selection:text-white scroll-smooth relative">
       {/* Subtle Background Radial Grid Pattern */}
       <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:32px_32px] opacity-25 pointer-events-none" />
 
-      {/* 1. Sleek Floating Header */}
+      {/* 1. Sleek Floating Header with Navigation Links */}
       <div className="sticky top-4 z-50 px-4 sm:px-6 max-w-7xl mx-auto">
-        <header className="bg-slate-900/80 backdrop-blur-2xl border border-slate-800/90 rounded-3xl px-6 py-3.5 shadow-2xl flex items-center justify-between">
+        <header className="bg-slate-900/90 backdrop-blur-2xl border border-slate-800/90 rounded-3xl px-6 py-3.5 shadow-2xl flex items-center justify-between">
           <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center text-white font-black text-lg tracking-wider shadow-lg shadow-brand-500/25 shrink-0">
               MIS
@@ -143,17 +143,51 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
             </div>
           </div>
 
+          {/* Navigation Anchor Links */}
+          <nav className="hidden lg:flex items-center gap-1 bg-slate-950/80 px-3 py-1.5 rounded-2xl border border-slate-800 text-xs font-bold text-slate-300 font-mono">
+            <button
+              onClick={() => scrollToSection('services')}
+              className="px-3 py-1.5 rounded-xl hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Services
+            </button>
+            <button
+              onClick={() => scrollToSection('calculator')}
+              className="px-3 py-1.5 rounded-xl hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Calculator
+            </button>
+            <button
+              onClick={() => scrollToSection('how-it-works')}
+              className="px-3 py-1.5 rounded-xl hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Workflow
+            </button>
+            <button
+              onClick={() => scrollToSection('security')}
+              className="px-3 py-1.5 rounded-xl hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Security
+            </button>
+            <button
+              onClick={() => scrollToSection('faq')}
+              className="px-3 py-1.5 rounded-xl hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              FAQ
+            </button>
+          </nav>
+
           {/* Right Action CTAs */}
           <div className="flex items-center gap-3.5">
             <button
               onClick={onOpenLogin}
-              className="px-5 py-2.5 rounded-2xl text-sm font-black text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+              className="px-5 py-2.5 rounded-2xl text-sm font-black text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Sign In
             </button>
             <button
               onClick={onOpenRegister}
-              className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-sm font-black shadow-lg shadow-brand-600/30 transition-all hover:scale-105 active:scale-95"
+              className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-sm font-black shadow-lg shadow-brand-600/30 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
               Create Free Practice
             </button>
@@ -162,7 +196,7 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
       </div>
 
       {/* 2. Hero Section */}
-      <section id="hero" className="relative pt-16 pb-24 px-4 sm:px-6">
+      <section id="hero" className="relative pt-16 pb-20 px-4 sm:px-6">
         {/* Glow ambient light cones */}
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[900px] h-[450px] bg-brand-600/15 blur-[160px] rounded-full pointer-events-none" />
         <div className="absolute top-1/3 left-1/4 w-[600px] h-[350px] bg-indigo-600/12 blur-[140px] rounded-full pointer-events-none" />
@@ -184,16 +218,27 @@ export const LandingPage: React.FC<Props> = ({ onOpenLogin, onOpenRegister }) =>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
             <button
               onClick={onOpenRegister}
-              className="w-full sm:w-auto px-9 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-black text-base shadow-xl shadow-brand-600/35 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2.5"
+              className="w-full sm:w-auto px-9 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-black text-base shadow-xl shadow-brand-600/35 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2.5 cursor-pointer"
             >
               <span>Create Free Practice Account</span>
               <ArrowRight className="w-5 h-5" />
             </button>
             <button
               onClick={onOpenLogin}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-extrabold text-base border border-slate-800 transition-colors shadow-md"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-extrabold text-base border border-slate-800 transition-colors shadow-md cursor-pointer"
             >
               Sign In to Existing Firm
+            </button>
+          </div>
+
+          {/* Slide Down Exploration Prompt */}
+          <div className="pt-4 flex justify-center">
+            <button
+              onClick={handleSlideDownNext}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-xs font-mono font-bold text-slate-400 hover:text-brand-300 transition-all cursor-pointer group"
+            >
+              <span>Explore Features & Compliance Tools</span>
+              <ChevronDown className="w-4 h-4 text-brand-400 group-hover:translate-y-0.5 transition-transform" />
             </button>
           </div>
 

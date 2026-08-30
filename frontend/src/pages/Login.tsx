@@ -473,26 +473,12 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                 </form>
               ) : (
                 <form onSubmit={handleVerifyOtp} className="space-y-4">
-                  {otpSentData?.mock_otp && (
-                    <div className="p-3.5 bg-indigo-50 border border-indigo-200 rounded-2xl flex items-center justify-between gap-3 text-xs text-indigo-900 font-mono">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                        <span>
-                          Code: <strong className="text-sm text-indigo-950 font-black tracking-widest">{otpSentData.mock_otp}</strong>
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const digits = otpSentData.mock_otp?.split('') || [];
-                          setOtpDigits(digits);
-                        }}
-                        className="text-[11px] font-black text-indigo-700 hover:text-indigo-900 underline cursor-pointer"
-                      >
-                        Auto-Fill
-                      </button>
-                    </div>
-                  )}
+                  <div className="p-3.5 bg-indigo-50 border border-indigo-200 rounded-2xl flex items-center gap-2.5 text-xs text-indigo-900 font-medium">
+                    <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>
+                      6-digit verification code dispatched to <strong className="font-mono text-indigo-950">{otpIdentifier}</strong>. Please check your SMS / Email inbox.
+                    </span>
+                  </div>
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-700">
@@ -592,26 +578,12 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                 </form>
               ) : (
                 <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
-                  {forgotSentData?.mock_otp && (
-                    <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between gap-3 text-xs text-amber-900 font-mono">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>
-                          Reset OTP: <strong className="text-sm text-amber-950 font-black tracking-widest">{forgotSentData.mock_otp}</strong>
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const digits = forgotSentData.mock_otp?.split('') || [];
-                          setForgotOtpDigits(digits);
-                        }}
-                        className="text-[11px] font-black text-amber-700 hover:text-amber-900 underline cursor-pointer"
-                      >
-                        Auto-Fill
-                      </button>
-                    </div>
-                  )}
+                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2.5 text-xs text-amber-900 font-medium">
+                    <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      6-digit reset code dispatched to <strong className="font-mono text-amber-950">{forgotIdentifier}</strong>. Please check your SMS / Email inbox.
+                    </span>
+                  </div>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-700">

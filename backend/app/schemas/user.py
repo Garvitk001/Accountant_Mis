@@ -8,6 +8,8 @@ class UserBase(BaseModel):
     full_name: str
     role: UserRole = UserRole.STAFF
     is_active: bool = True
+    is_email_verified: bool = False
+    is_phone_verified: bool = False
     phone: Optional[str] = None
     city: Optional[str] = None
     designation: Optional[str] = None

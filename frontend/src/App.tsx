@@ -18,13 +18,24 @@ import { ClientProfileDrawer } from './components/clients/ClientProfileDrawer';
 import { RecurringGeneratorModal } from './components/modals/RecurringGeneratorModal';
 import { LandingPage } from './pages/LandingPage';
 import { Register } from './pages/Register';
+import { VerifyEmail } from './pages/VerifyEmail';
 import { DevConsole } from './pages/DevConsole';
 import { Task, Client, User } from './types';
 import { clientsApi, authApi } from './services/api';
 
 export function AppContent() {
   const { user, isLoading: authLoading, isAdmin } = useAuth();
-  const [unauthView, setUnauthView] = useState<'landing' | 'login' | 'register'>('landing');
+  const [unauthView, setUnauthView] = useState<'landing' | 'login' | 'register' | 'verify_email'>(() => {
+    return window.location.hash.startsWith('#verify-email') ? 'verify_email' : 'landing';
+  });
+  const [verifyEmailParams, setVerifyEmailParams] = useState<{ email?: string; token?: string }>(() => {
+    if (window.location.hash.startsWith('#verify-email')) {
+      const queryStr = window.location.hash.split('?')[1] || '';
+      const params = new URLSearchParams(queryStr);
+      return { email: params.get('email') || '', token: params.get('token') || '' };
+    }
+    return {};
+  });
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isDevConsoleOpen, setIsDevConsoleOpen] = useState<boolean>(() => {
@@ -127,6 +138,16 @@ export function AppContent() {
   }
 
   if (!user) {
+    if (unauthView === 'verify_email') {
+      return (
+        <VerifyEmail
+          initialEmail={verifyEmailParams.email}
+          initialToken={verifyEmailParams.token}
+          onSuccess={() => setUnauthView('login')}
+          onBackToLogin={() => setUnauthView('login')}
+        />
+      );
+    }
     if (unauthView === 'login') {
       return (
         <Login

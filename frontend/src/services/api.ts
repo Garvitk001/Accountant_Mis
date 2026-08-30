@@ -180,6 +180,24 @@ export const authApi = {
     });
     return res.data;
   },
+  verifyEmail: async (email: string, otp_or_token: string) => {
+    const res = await apiClient.post<{ message: string; is_verified: boolean; user?: User }>('/auth/verify-email', {
+      email,
+      otp_or_token,
+    });
+    return res.data;
+  },
+  sendPhoneOtp: async (phone: string) => {
+    const res = await apiClient.post<OTPResponseData>('/auth/phone/send-otp', { phone });
+    return res.data;
+  },
+  verifyPhoneOtp: async (phone: string, otp: string) => {
+    const res = await apiClient.post<{ status: string; message: string; user: User }>('/auth/phone/verify-otp', {
+      phone,
+      otp,
+    });
+    return res.data;
+  },
   refreshToken: async (refreshToken: string) => {
     const res = await apiClient.post<{ access_token: string; refresh_token?: string; token_type: string; user: User }>('/auth/refresh', {
       refresh_token: refreshToken,
