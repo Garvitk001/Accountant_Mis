@@ -37,6 +37,10 @@ def send_email(to_email: str, subject: str, html_content: str, text_content: str
                 if resp.status in (200, 201):
                     logger.info(f"Resend API email successfully delivered to {to_email}")
                     return True
+        except urllib.error.HTTPError as he:
+            err_body = he.read().decode("utf-8", errors="ignore")
+            logger.error(f"Resend API HTTP {he.code} error to {to_email}: {err_body}")
+            print(f"[RESEND HTTP ERROR] {he.code}: {err_body}")
         except Exception as e:
             logger.error(f"Resend API email delivery error to {to_email}: {e}")
 
