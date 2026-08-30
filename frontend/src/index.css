@@ -5,14 +5,15 @@
 @tailwind utilities;
 
 @layer base {
+  html, body {
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-slate-50 text-slate-900 font-sans text-sm antialiased selection:bg-brand-500 selection:text-white;
   }
-}
-
-/* Custom crisp scrollbar */
-html {
-  scroll-behavior: smooth;
 }
 
 ::-webkit-scrollbar {

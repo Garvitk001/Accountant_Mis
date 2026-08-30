@@ -51,7 +51,7 @@ export const Register: React.FC<Props> = ({ onBack, onSwitchToLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 relative selection:bg-brand-500 selection:text-white">
+    <div className="w-full min-h-screen bg-slate-50 py-8 sm:py-12 pb-28 px-4 sm:px-6 lg:px-8 relative selection:bg-brand-500 selection:text-white overflow-y-auto">
       {/* Top Left Back Button */}
       <div className="absolute top-6 left-6 z-20">
         <button
