@@ -45,12 +45,22 @@ def get_clients(
     clients = query.order_by(Client.business_name.asc()).offset(skip).limit(limit).all()
     return clients
 
+from app.models.audit import AuditLog
+from app.models.user import User, UserRole
+
 @router.post("", response_model=ClientOut, status_code=status.HTTP_201_CREATED)
 def create_client(
     client_in: ClientCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
+    # Enforce mandatory email verification for practice admins (except initial demo admin)
+    if current_user.role == UserRole.ADMIN and not current_user.is_email_verified and current_user.email != "admin@camis.in":
+        raise HTTPException(
+            status_code=403,
+            detail="Please verify your administrator email address with the 6-digit OTP code before creating client profiles."
+        )
+
     # Check duplicate GSTIN or PAN scoped to this firm
     if client_in.gstin:
         existing_gstin_q = db.query(Client).filter(Client.gstin == client_in.gstin)
@@ -65,6 +75,13 @@ def create_client(
 
     client = Client(firm_id=current_user.firm_id, **client_in.model_dump())
     db.add(client)
+
+    audit_entry = AuditLog(
+        user_id=current_user.id,
+        event_type="CLIENT_CREATED",
+        description=f"Created client firm: '{client.business_name}' (PAN: {client.pan}, GSTIN: {client.gstin or 'N/A'}) by {current_user.full_name}"
+    )
+    db.add(audit_entry)
     db.commit()
     db.refresh(client)
     return client
@@ -125,6 +142,12 @@ def update_client(
     for field, val in update_data.items():
         setattr(client, field, val)
 
+    audit_entry = AuditLog(
+        user_id=admin_user.id,
+        event_type="CLIENT_UPDATED",
+        description=f"Updated details for client: '{client.business_name}' by {admin_user.full_name}"
+    )
+    db.add(audit_entry)
     db.commit()
     db.refresh(client)
     return client
@@ -139,6 +162,14 @@ def delete_client(
     client = apply_firm_scope(query, Client, admin_user.firm_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
+
+    client_name = client.business_name
+    audit_entry = AuditLog(
+        user_id=admin_user.id,
+        event_type="CLIENT_DELETED",
+        description=f"Deleted client profile: '{client_name}' by {admin_user.full_name}"
+    )
+    db.add(audit_entry)
     db.delete(client)
     db.commit()
     return None

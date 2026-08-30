@@ -140,6 +140,8 @@ def get_team_management_stats(
         recent_activities=recent_activities
     )
 
+from app.models.audit import AuditLog
+
 @router.get("/audit-trail", response_model=List[ActivityLogItem])
 def get_full_audit_trail(
     user_id: Optional[str] = Query(None, description="Filter by team member ID"),
@@ -151,11 +153,11 @@ def get_full_audit_trail(
     search: Optional[str] = Query(None, description="Search keyword"),
     limit: int = Query(250, le=1000),
     db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ):
     tasks_q = db.query(Task)
-    if admin_user.firm_id:
-        tasks_q = tasks_q.filter(or_(Task.firm_id == admin_user.firm_id, Task.firm_id.is_(None)))
+    if current_user.firm_id:
+        tasks_q = tasks_q.filter(or_(Task.firm_id == current_user.firm_id, Task.firm_id.is_(None)))
     if category:
         tasks_q = tasks_q.filter(Task.category == category)
     if client_id:
@@ -164,56 +166,106 @@ def get_full_audit_trail(
     tasks = tasks_q.all()
     task_ids = [t.id for t in tasks]
 
-    if not task_ids:
-        return []
+    items: List[ActivityLogItem] = []
 
-    remarks_q = (
-        db.query(TaskRemark)
-        .options(
-            joinedload(TaskRemark.user),
-            joinedload(TaskRemark.task).joinedload(Task.client)
+    # 1. Collect Task Remarks and Status Transitions
+    if task_ids:
+        remarks_q = (
+            db.query(TaskRemark)
+            .options(
+                joinedload(TaskRemark.user),
+                joinedload(TaskRemark.task).joinedload(Task.client)
+            )
+            .filter(TaskRemark.task_id.in_(task_ids))
         )
-        .filter(TaskRemark.task_id.in_(task_ids))
+
+        if user_id:
+            remarks_q = remarks_q.filter(TaskRemark.user_id == user_id)
+
+        now_utc = datetime.now(timezone.utc)
+        if days:
+            cutoff = now_utc - timedelta(days=days)
+            remarks_q = remarks_q.filter(TaskRemark.created_at >= cutoff)
+        else:
+            if start_date:
+                start_dt = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+                remarks_q = remarks_q.filter(TaskRemark.created_at >= start_dt)
+            if end_date:
+                end_dt = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+                remarks_q = remarks_q.filter(TaskRemark.created_at <= end_dt)
+
+        if search:
+            search_fmt = f"%{search.strip()}%"
+            remarks_q = remarks_q.filter(TaskRemark.remark.ilike(search_fmt))
+
+        remarks = remarks_q.order_by(desc(TaskRemark.created_at)).limit(limit).all()
+
+        for r in remarks:
+            items.append(
+                ActivityLogItem(
+                    id=r.id,
+                    timestamp=r.created_at.replace(tzinfo=timezone.utc) if r.created_at and r.created_at.tzinfo is None else r.created_at,
+                    user_id=r.user_id,
+                    user_name=r.user.full_name if r.user else "Staff",
+                    user_role=r.user.role.value if r.user else "staff",
+                    user_avatar=r.user.avatar_url if r.user else None,
+                    task_id=r.task_id,
+                    task_title=r.task.title if r.task else "Task",
+                    client_name=r.task.client.business_name if (r.task and r.task.client) else "Client",
+                    action_type="stage_change" if "Status updated" in r.remark or "Stage" in r.remark else "remark",
+                    description=r.remark
+                )
+            )
+
+    # 2. Collect Client and Task mutations from AuditLog
+    audits_q = (
+        db.query(AuditLog)
+        .options(joinedload(AuditLog.user))
+        .filter(AuditLog.event_type.in_([
+            "TASK_CREATED", "TASK_DELETED", "CLIENT_CREATED", "CLIENT_UPDATED", "CLIENT_DELETED", "DOCUMENT_UPLOADED", "DOCUMENT_DELETED"
+        ]))
     )
 
     if user_id:
-        remarks_q = remarks_q.filter(TaskRemark.user_id == user_id)
+        audits_q = audits_q.filter(AuditLog.user_id == user_id)
 
-    # Date filtering
     now_utc = datetime.now(timezone.utc)
     if days:
         cutoff = now_utc - timedelta(days=days)
-        remarks_q = remarks_q.filter(TaskRemark.created_at >= cutoff)
+        audits_q = audits_q.filter(AuditLog.created_at >= cutoff)
     else:
         if start_date:
             start_dt = datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc)
-            remarks_q = remarks_q.filter(TaskRemark.created_at >= start_dt)
+            audits_q = audits_q.filter(AuditLog.created_at >= start_dt)
         if end_date:
             end_dt = datetime.combine(end_date, datetime.max.time()).replace(tzinfo=timezone.utc)
-            remarks_q = remarks_q.filter(TaskRemark.created_at <= end_dt)
+            audits_q = audits_q.filter(AuditLog.created_at <= end_dt)
 
     if search:
         search_fmt = f"%{search.strip()}%"
-        remarks_q = remarks_q.filter(TaskRemark.remark.ilike(search_fmt))
+        audits_q = audits_q.filter(AuditLog.description.ilike(search_fmt))
 
-    remarks = remarks_q.order_by(desc(TaskRemark.created_at)).limit(limit).all()
+    audits = audits_q.order_by(desc(AuditLog.created_at)).limit(limit).all()
 
-    return [
-        ActivityLogItem(
-            id=r.id,
-            timestamp=r.created_at.replace(tzinfo=timezone.utc) if r.created_at and r.created_at.tzinfo is None else r.created_at,
-            user_id=r.user_id,
-            user_name=r.user.full_name if r.user else "Staff",
-            user_role=r.user.role.value if r.user else "staff",
-            user_avatar=r.user.avatar_url if r.user else None,
-            task_id=r.task_id,
-            task_title=r.task.title if r.task else "Task",
-            client_name=r.task.client.business_name if (r.task and r.task.client) else "Client",
-            action_type="remark",
-            description=r.remark
+    for a in audits:
+        items.append(
+            ActivityLogItem(
+                id=a.id,
+                timestamp=a.created_at.replace(tzinfo=timezone.utc) if a.created_at and a.created_at.tzinfo is None else a.created_at,
+                user_id=a.user_id,
+                user_name=a.user.full_name if a.user else "System Admin",
+                user_role=a.user.role.value if a.user else "admin",
+                user_avatar=a.user.avatar_url if a.user else None,
+                task_id=None,
+                task_title=None,
+                client_name=None,
+                action_type=a.event_type.lower(),
+                description=a.description
+            )
         )
-        for r in remarks
-    ]
+
+    items.sort(key=lambda x: x.timestamp, reverse=True)
+    return items[:limit]
 
 @router.get("/{user_id}/tasks", response_model=List[TaskOut])
 def get_user_tasks(

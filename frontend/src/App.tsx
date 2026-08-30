@@ -227,6 +227,27 @@ export function AppContent() {
           onOpenRecurring={() => setIsRecurringModalOpen(true)}
         />
 
+        {/* Unverified Email Warning Banner for Admin */}
+        {user?.role === 'admin' && !user?.is_email_verified && user?.email !== 'admin@camis.in' && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 flex-wrap">
+            <div className="flex items-center gap-2 font-medium">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+              <span>
+                <strong>Action Required:</strong> Please verify your practice admin email (<strong>{user.email}</strong>) to unlock creating clients and compliance tasks.
+              </span>
+            </div>
+            <button
+              onClick={() => {
+                setVerifyEmailParams({ email: user.email });
+                setUnauthView('verify_email');
+              }}
+              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-lg shadow-xs transition-colors cursor-pointer"
+            >
+              Verify Email with OTP ➔
+            </button>
+          </div>
+        )}
+
         <main className="flex-1 p-5 lg:p-7 overflow-y-auto w-full">
           <div className="w-full">
             {/* Admin Dashboard */}
@@ -255,8 +276,8 @@ export function AppContent() {
               <TeamManagement />
             )}
 
-            {/* Admin Practice Audit Logs */}
-            {currentTab === 'audit_logs' && isAdmin && (
+            {/* Practice Audit Logs (Both Roles) */}
+            {currentTab === 'audit_logs' && (
               <PracticeAuditLogs />
             )}
 

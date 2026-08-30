@@ -106,12 +106,21 @@ def get_tasks(
         t.documents_count = len(t.documents) if t.documents else 0
     return tasks
 
+from app.models.audit import AuditLog
+
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 def create_task(
     task_in: TaskCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # Enforce mandatory email verification for practice admins (except initial demo admin)
+    if current_user.role == UserRole.ADMIN and not current_user.is_email_verified and current_user.email != "admin@camis.in":
+        raise HTTPException(
+            status_code=403,
+            detail="Please verify your administrator email address with the 6-digit OTP code before creating compliance tasks."
+        )
+
     client = db.query(Client).filter(Client.id == task_in.client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
@@ -139,6 +148,13 @@ def create_task(
         remark=f"Task received/initiated by {current_user.full_name} ({current_user.role.value}). Deadline set to {task.due_date} (Priority: {task.priority.value.upper()})"
     )
     db.add(init_remark)
+
+    audit_entry = AuditLog(
+        user_id=current_user.id,
+        event_type="TASK_CREATED",
+        description=f"Created compliance task: '{task.title}' for client '{client.business_name}' (Category: {task.category.value}, Due: {task.due_date}) by {current_user.full_name}"
+    )
+    db.add(audit_entry)
     db.commit()
     db.refresh(task)
     t = task
@@ -255,9 +271,19 @@ def delete_task(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    task = db.query(Task).filter(Task.id == task_id).first()
+    task = db.query(Task).options(joinedload(Task.client)).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+
+    task_title = task.title
+    client_name = task.client.business_name if task.client else "Client"
+
+    audit = AuditLog(
+        user_id=current_user.id,
+        event_type="TASK_DELETED",
+        description=f"Deleted compliance task: '{task_title}' (Client: {client_name}) by {current_user.full_name}"
+    )
+    db.add(audit)
     db.delete(task)
     db.commit()
     return None
@@ -341,6 +367,16 @@ async def upload_task_document(
         notes=notes,
     )
     db.add(doc)
+
+    doc_audit = AuditLog(
+        user_id=current_user.id,
+        event_type="DOCUMENT_UPLOADED",
+        description=f"Uploaded document '{save_filename}' ({size_str}) to task '{task.title}' by {current_user.full_name}"
+    )
+    db.add(doc_audit)
+    db.commit()
+    db.refresh(doc)
+    return doc
 
     doc_remark = TaskRemark(
         task_id=task.id,

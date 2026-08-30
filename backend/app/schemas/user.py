@@ -80,14 +80,14 @@ class TeamMemberStats(BaseModel):
 class ActivityLogItem(BaseModel):
     id: str
     timestamp: datetime
-    user_id: str
-    user_name: str
-    user_role: str
+    user_id: Optional[str] = None
+    user_name: str = "Staff"
+    user_role: str = "staff"
     user_avatar: Optional[str] = None
-    task_id: str
-    task_title: str
-    client_name: str
-    action_type: str  # 'remark', 'stage_change', 'created'
+    task_id: Optional[str] = None
+    task_title: Optional[str] = None
+    client_name: Optional[str] = None
+    action_type: str = "remark"  # 'remark', 'stage_change', 'created', 'deleted', 'client_mutation'
     description: str
 
 class TeamManagementResponse(BaseModel):
