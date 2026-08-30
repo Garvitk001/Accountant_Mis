@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Building2, User, Mail, Phone, MapPin, Lock, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Building2, User, Mail, Phone, MapPin, Lock, AlertCircle, ArrowRight, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface Props {
@@ -15,20 +15,29 @@ export const Register: React.FC<Props> = ({ onBack, onSwitchToLogin }) => {
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firmName.trim() || !fullName.trim() || !email.trim() || !password.trim()) {
-      setError('Please fill in your firm and contact details.');
+      setError('Please fill in all mandatory fields (*).');
       return;
     }
 
     if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+      setError('Password must be at least 6 characters long.');
       return;
     }
+
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone && cleanPhone.length !== 10) {
+      setError('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+
+    const formattedPhone = cleanPhone ? `+91 ${cleanPhone}` : undefined;
 
     setIsLoading(true);
     setError(null);
@@ -37,14 +46,23 @@ export const Register: React.FC<Props> = ({ onBack, onSwitchToLogin }) => {
       await registerPractice({
         firm_name: firmName.trim(),
         full_name: fullName.trim(),
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         password,
-        phone: phone.trim() || undefined,
+        phone: formattedPhone,
         city: city.trim() || undefined,
         designation: 'Principal Accountant & Practice Head',
       });
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to set up your practice account. Please check your details.');
+      let message = 'Failed to set up your practice account. Please check your details.';
+      if (err.response?.data?.detail) {
+        const detail = err.response.data.detail;
+        if (typeof detail === 'string') {
+          message = detail;
+        } else if (Array.isArray(detail)) {
+          message = detail.map((d: any) => d.msg || d.message || JSON.stringify(d)).join(', ');
+        }
+      }
+      setError(message);
     } finally {
       setIsLoading(false);
     }
@@ -153,14 +171,18 @@ export const Register: React.FC<Props> = ({ onBack, onSwitchToLogin }) => {
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-800 mb-2">
                   Mobile Number (for OTP Login)
                 </label>
-                <div className="relative">
-                  <Phone className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <div className="relative flex items-center">
+                  <div className="absolute left-3.5 flex items-center gap-1 text-xs font-mono font-bold text-slate-600 border-r border-slate-300 pr-2.5 pointer-events-none">
+                    <span>🇮🇳</span>
+                    <span>+91</span>
+                  </div>
                   <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98200 12345"
-                    className="w-full pl-12 pr-4 py-3.5 bg-slate-50 border border-slate-300 rounded-2xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-mono font-bold shadow-2xs"
+                    type="tel"
+                    maxLength={10}
+                    value={phone.replace(/^\+91\s*/, '').replace(/\D/g, '')}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
+                    placeholder="98200 12345"
+                    className="w-full pl-20 pr-4 py-3.5 bg-slate-50 border border-slate-300 rounded-2xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-mono font-bold shadow-2xs"
                   />
                 </div>
               </div>
@@ -190,14 +212,21 @@ export const Register: React.FC<Props> = ({ onBack, onSwitchToLogin }) => {
               <div className="relative">
                 <Lock className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="w-full pl-12 pr-4 py-3.5 bg-slate-50 border border-slate-300 rounded-2xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-bold shadow-2xs"
+                  className="w-full pl-12 pr-12 py-3.5 bg-slate-50 border border-slate-300 rounded-2xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-bold shadow-2xs"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 

@@ -106,8 +106,20 @@ def register_new_practice(req: RegisterRequest, request: Request, db: Session = 
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="An account with this email address is already registered. Please sign in instead."
+            detail=f"The email address '{email_clean}' is already registered. Please sign in instead."
         )
+
+    # Check for duplicate mobile phone number
+    if req.phone:
+        norm_phone = normalize_phone(req.phone)
+        if norm_phone:
+            users_with_phone = db.query(User).filter(User.phone.isnot(None)).all()
+            for u in users_with_phone:
+                if u.phone and normalize_phone(u.phone) == norm_phone:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"The mobile number '{req.phone}' is already registered with another account. Please use a different number or sign in."
+                    )
 
     # Create isolated Firm entity for this accountant
     new_firm = Firm(
@@ -152,14 +164,17 @@ def register_new_practice(req: RegisterRequest, request: Request, db: Session = 
     db.add(otp_record)
     db.commit()
 
-    # Dispatch Verification Email with link & code
-    send_verification_email(
-        to_email=new_admin.email,
-        recipient_name=new_admin.full_name,
-        verification_token=new_admin.id,
-        otp_code=otp_code,
-        firm_name=new_firm.name,
-    )
+    # Dispatch Verification Email with link & code safely
+    try:
+        send_verification_email(
+            to_email=new_admin.email,
+            recipient_name=new_admin.full_name,
+            verification_token=new_admin.id,
+            otp_code=otp_code,
+            firm_name=new_firm.name,
+        )
+    except Exception as e:
+        print(f"Verification email dispatch note: {e}")
 
     # Issue JWT tokens for instant onboarding
     access_token = create_access_token(subject=new_admin.id, role=new_admin.role.value)

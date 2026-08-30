@@ -15,6 +15,8 @@ import {
   Clock,
   RefreshCw,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 interface LoginProps {
@@ -47,6 +49,8 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isResetting, setIsResetting] = useState(false);
 
+  const [showPassword, setShowPassword] = useState(false);
+
   // Common states
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -68,11 +72,15 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
   // Password submission (Auto-detects Email vs Phone)
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const inputClean = accountInput.trim();
+    if (!inputClean || !password) {
+      setError('Please provide your login email or mobile number and password.');
+      return;
+    }
+
     setError(null);
     setSuccessMsg(null);
     setIsLoading(true);
-
-    const inputClean = accountInput.trim();
 
     try {
       if (inputClean.includes('@')) {
@@ -414,14 +422,23 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                     Forgot Password?
                   </button>
                 </div>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white font-medium"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-4 pr-11 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <button
