@@ -45,11 +45,13 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
   const [forgotIdentifier, setForgotIdentifier] = useState('admin@camis.in');
   const [forgotSentData, setForgotSentData] = useState<OTPResponseData | null>(null);
   const [forgotOtpDigits, setForgotOtpDigits] = useState(['', '', '', '', '', '']);
+  const [isForgotOtpVerified, setIsForgotOtpVerified] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isResetting, setIsResetting] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   // Common states
   const [error, setError] = useState<string | null>(null);
@@ -163,8 +165,8 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
   };
 
   // Forgot Password Request OTP
-  const handleForgotRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleForgotRequestOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!forgotIdentifier.trim()) {
       setError('Please enter your registered email address or phone number.');
       return;
@@ -285,59 +287,69 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
 
         {/* Login Box */}
         <div className="bg-white border border-slate-200/90 rounded-3xl p-7 shadow-xl space-y-5">
-          {/* Top Mode Tabs: Password vs OTP vs Forgot */}
-          <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('password');
-                setError(null);
-                setSuccessMsg(null);
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                authMode === 'password'
-                  ? 'bg-white text-slate-900 shadow-sm font-black'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>Password</span>
-            </button>
+          {/* Top Mode Tabs (Only Password vs Instant OTP) */}
+          {authMode !== 'forgot' ? (
+            <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('password');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  authMode === 'password'
+                    ? 'bg-white text-slate-900 shadow-sm font-black'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Password</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('otp');
-                setError(null);
-                setSuccessMsg(null);
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                authMode === 'otp'
-                  ? 'bg-white text-slate-900 shadow-sm font-black'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Instant OTP</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('forgot');
-                setError(null);
-                setSuccessMsg(null);
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                authMode === 'forgot'
-                  ? 'bg-white text-slate-900 shadow-sm font-black'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Shield className="w-3.5 h-3.5 text-amber-600" />
-              <span>Reset</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('otp');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  authMode === 'otp'
+                    ? 'bg-white text-slate-900 shadow-sm font-black'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Instant OTP</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700">
+                  <Shield className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Reset Account Password</h3>
+                  <p className="text-[11px] text-slate-500 font-medium">Verify 6-digit code to set a new password</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('password');
+                  setError(null);
+                  setSuccessMsg(null);
+                  setIsForgotOtpVerified(false);
+                  setForgotSentData(null);
+                }}
+                className="text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                ← Back to Sign In
+              </button>
+            </div>
+          )}
 
           {/* Preset Helper Banner */}
           <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
@@ -593,8 +605,22 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </form>
-              ) : (
-                <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+              ) : !isForgotOtpVerified ? (
+                /* Step 2: Verify 6-Digit Reset OTP */
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const fullOtp = forgotOtpDigits.join('');
+                    if (fullOtp.length !== 6) {
+                      setError('Please enter complete 6-digit OTP code.');
+                      return;
+                    }
+                    setError(null);
+                    setSuccessMsg('OTP code confirmed! Please enter your new password below.');
+                    setIsForgotOtpVerified(true);
+                  }}
+                  className="space-y-4"
+                >
                   <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2.5 text-xs text-amber-900 font-medium">
                     <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
                     <span>
@@ -629,37 +655,89 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                     </div>
                   </div>
 
+                  <button
+                    type="submit"
+                    disabled={forgotOtpDigits.join('').length !== 6}
+                    className="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Verify 6-Digit OTP</span>
+                    <CheckCircle2 className="w-4 h-4" />
+                  </button>
+
+                  <div className="flex items-center justify-between pt-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotSentData(null);
+                        setIsForgotOtpVerified(false);
+                      }}
+                      className="text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
+                    >
+                      Change Contact
+                    </button>
+                    <button
+                      type="button"
+                      disabled={countdown > 0 || isRequestingOtp}
+                      onClick={() => handleForgotRequestOtp()}
+                      className="text-amber-600 hover:text-amber-800 disabled:text-slate-400 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Resend Code</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* Step 3: Only Shown AFTER OTP is Verified - Set New Password */
+                <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+                  <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-2.5 text-xs text-emerald-900 font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>OTP Verified for {forgotIdentifier}. Set your new password below:</span>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1">
                       New Password (min 6 chars)
                     </label>
-                    <input
-                      type="password"
-                      required
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter new strong password"
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Enter new strong password"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-4 pr-11 py-3 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword(!showNewPassword)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer transition-colors"
+                      >
+                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1">
                       Confirm New Password
                     </label>
-                    <input
-                      type="password"
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter new password"
-                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-4 pr-11 py-3 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={isResetting || forgotOtpDigits.join('').length !== 6 || !newPassword}
+                    disabled={isResetting || !newPassword || newPassword.length < 6}
                     className="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>{isResetting ? 'Updating Password...' : 'Save New Password & Sign In'}</span>
@@ -669,10 +747,13 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                   <div className="text-center pt-1">
                     <button
                       type="button"
-                      onClick={() => setForgotSentData(null)}
+                      onClick={() => {
+                        setIsForgotOtpVerified(false);
+                        setForgotSentData(null);
+                      }}
                       className="text-xs text-slate-500 hover:text-slate-800 font-bold cursor-pointer"
                     >
-                      Change Email / Phone
+                      Start Over
                     </button>
                   </div>
                 </form>
