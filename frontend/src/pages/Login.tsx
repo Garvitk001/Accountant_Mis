@@ -505,7 +505,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                   <div className="p-3.5 bg-indigo-50 border border-indigo-200 rounded-2xl flex items-center gap-2.5 text-xs text-indigo-900 font-medium">
                     <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
                     <span>
-                      6-digit verification code dispatched to <strong className="font-mono text-indigo-950">{otpIdentifier}</strong>. Please check your SMS / Email inbox.
+                      6-digit verification code sent to your registered Gmail address for <strong className="font-mono text-indigo-950">{otpIdentifier}</strong>. Please check your <strong>Gmail Inbox / Spam folder</strong>.
                     </span>
                   </div>
 
@@ -624,7 +624,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                   <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2.5 text-xs text-amber-900 font-medium">
                     <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
                     <span>
-                      6-digit reset code dispatched to <strong className="font-mono text-amber-950">{forgotIdentifier}</strong>. Please check your SMS / Email inbox.
+                      6-digit reset code sent to your registered Gmail address for <strong className="font-mono text-amber-950">{forgotIdentifier}</strong>. Please check your <strong>Gmail Inbox / Spam folder</strong>.
                     </span>
                   </div>
 
