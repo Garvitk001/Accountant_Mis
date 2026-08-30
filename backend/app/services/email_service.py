@@ -17,8 +17,9 @@ def send_email(to_email: str, subject: str, html_content: str, text_content: str
     resend_api_key = (os.getenv("RESEND_API_KEY") or getattr(settings, "RESEND_API_KEY", "")).strip()
     if resend_api_key:
         try:
+            from_sender = os.getenv("RESEND_FROM_EMAIL") or "onboarding@resend.dev"
             req_data = json.dumps({
-                "from": "Tax and Audit MIS <onboarding@resend.dev>",
+                "from": from_sender,
                 "to": [to_email],
                 "subject": subject,
                 "html": html_content,
