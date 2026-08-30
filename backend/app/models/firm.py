@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, DateTime
+from sqlalchemy import Column, String, DateTime, Boolean
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -11,6 +11,12 @@ class Firm(Base):
     name = Column(String(255), nullable=False)
     city = Column(String(100), nullable=True)
     phone = Column(String(50), nullable=True)
+    
+    # 15-Day Soft Deletion & Recovery
+    is_deleted = Column(Boolean, default=False, nullable=False)
+    deleted_at = Column(DateTime, nullable=True)
+    scheduled_permanent_delete_at = Column(DateTime, nullable=True)
+    
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     users = relationship("User", back_populates="firm", cascade="all, delete-orphan")

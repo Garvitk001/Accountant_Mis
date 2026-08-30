@@ -29,6 +29,11 @@ class User(Base):
     avatar_url = Column(Text, nullable=True)
     bio = Column(Text, nullable=True)
     
+    # 15-Day Soft Deletion & Recovery
+    is_deleted = Column(Boolean, default=False, nullable=False)
+    deleted_at = Column(DateTime, nullable=True)
+    scheduled_permanent_delete_at = Column(DateTime, nullable=True)
+    
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     firm = relationship("Firm", back_populates="users")

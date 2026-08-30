@@ -136,7 +136,7 @@ export const KanbanBoard: React.FC<Props> = ({
                   <span className="text-sm font-extrabold tracking-tight">{col.title}</span>
                   {isFiledColumnRestricted && (
                     <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full border border-amber-300">
-                      Admin Sign-off
+                      Manager Sign-off
                     </span>
                   )}
                 </div>

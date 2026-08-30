@@ -230,3 +230,102 @@ def dispatch_sms_otp(phone_number: str, otp_code: str, purpose: str = "Verificat
 
     logger.info(f"[SMS DISPATCH] 6-digit {purpose} OTP prepared for {phone_number}")
     return True
+
+def send_account_deletion_scheduled_email(to_email: str, full_name: str, deadline_str: str) -> bool:
+    """
+    Sends notification that the account has been soft-deleted with a 15-day recovery grace period.
+    """
+    subject = "⚠️ Practice Firm & Account Deletion Scheduled (15-Day Recovery Window)"
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <style>
+            body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #0b0f19; color: #e2e8f0; margin: 0; padding: 24px; }}
+            .container {{ max-width: 580px; margin: 0 auto; background-color: #111827; border-radius: 16px; padding: 36px; border: 1px solid #1f2937; }}
+            .header {{ font-size: 20px; font-weight: 800; color: #f87171; margin-bottom: 16px; display: flex; items-center: center; gap: 8px; }}
+            .alert-box {{ background-color: #450a0a; border: 1px solid #991b1b; border-radius: 12px; padding: 18px; margin: 20px 0; color: #fca5a5; font-size: 14px; line-height: 1.6; }}
+            .info-box {{ background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; margin: 20px 0; font-family: monospace; font-size: 13px; color: #38bdf8; }}
+            .footer {{ margin-top: 32px; font-size: 12px; color: #64748b; text-align: center; border-top: 1px solid #1f2937; padding-top: 16px; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                ⚠️ Account Deletion Scheduled
+            </div>
+            <p>Dear <strong>{full_name}</strong>,</p>
+            <p>Your request to delete your practice firm and account on <strong>Accountant MIS</strong> has been verified and processed.</p>
+            
+            <div class="alert-box">
+                <strong>Your account has been temporarily deleted for 15 days.</strong><br>
+                During this grace period, your clients, compliance filings, and records are safely held in an archived recovery state.
+            </div>
+
+            <div class="info-box">
+                • Recovery Grace Period: <strong>15 Days</strong><br>
+                • Permanent Purge Deadline: <strong>{deadline_str}</strong><br>
+                • How to Restore: Simply sign in to your account with your credentials before the deadline.
+            </div>
+
+            <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                If you change your mind and wish to recover and restore your account, simply <strong>log in at any time within the next 15 days</strong>. Your firm, team, and client data will be automatically restored immediately upon login.
+            </p>
+            <p style="color: #94a3b8; font-size: 13px;">
+                If no login is detected by <strong>{deadline_str}</strong>, all practice data and files will be permanently and irreversibly purged from our servers.
+            </p>
+
+            <div class="footer">
+                © 2026 Accountant MIS Platform • Chartered Accountants & Tax Management Systems
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    text = f"Dear {full_name}, your Accountant MIS account has been temporarily deleted. You can restore it by logging in within 15 days (before {deadline_str}). After 15 days, it will be permanently deleted."
+    return send_email(to_email, subject, html, text)
+
+def send_account_restored_email(to_email: str, full_name: str) -> bool:
+    """
+    Sends confirmation that the account has been recovered and reactivated upon login.
+    """
+    subject = "🎉 Account & Practice Firm Successfully Restored - Accountant MIS"
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <style>
+            body {{ font-family: 'Segoe UI', Arial, sans-serif; background-color: #0b0f19; color: #e2e8f0; margin: 0; padding: 24px; }}
+            .container {{ max-width: 580px; margin: 0 auto; background-color: #111827; border-radius: 16px; padding: 36px; border: 1px solid #1f2937; }}
+            .header {{ font-size: 20px; font-weight: 800; color: #34d399; margin-bottom: 16px; }}
+            .success-box {{ background-color: #064e3b; border: 1px solid #059669; border-radius: 12px; padding: 18px; margin: 20px 0; color: #a7f3d0; font-size: 14px; line-height: 1.6; }}
+            .footer {{ margin-top: 32px; font-size: 12px; color: #64748b; text-align: center; border-top: 1px solid #1f2937; padding-top: 16px; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                🎉 Welcome Back! Account Restored
+            </div>
+            <p>Dear <strong>{full_name}</strong>,</p>
+            
+            <div class="success-box">
+                <strong>Your account and practice firm have been successfully restored!</strong><br>
+                You logged in during the 15-day recovery grace period, which canceled the scheduled deletion. All your clients, tasks, and team members are fully active.
+            </div>
+
+            <p style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                You can continue using Accountant MIS normally. If you ever need assistance, feel free to contact your practice administrator.
+            </p>
+
+            <div class="footer">
+                © 2026 Accountant MIS Platform • Chartered Accountants & Tax Management Systems
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    text = f"Welcome back, {full_name}! Your Accountant MIS account and practice firm have been restored successfully."
+    return send_email(to_email, subject, html, text)

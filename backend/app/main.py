@@ -20,6 +20,10 @@ from sqlalchemy import text
 # Create DB tables
 Base.metadata.create_all(bind=engine)
 
+import os
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+
 # Apply Automated Schema Migrations (Ensures new columns exist in PostgreSQL without manual SQL)
 def apply_schema_migrations():
     try:
@@ -29,6 +33,9 @@ def apply_schema_migrations():
                 statements = [
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_email_verified BOOLEAN DEFAULT FALSE;",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_phone_verified BOOLEAN DEFAULT FALSE;",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE;",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS scheduled_permanent_delete_at TIMESTAMP;",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20);",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS city VARCHAR(100);",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(100);",
@@ -36,6 +43,9 @@ def apply_schema_migrations():
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS phone VARCHAR(50);",
                     "ALTER TABLE firms ADD COLUMN IF NOT EXISTS city VARCHAR(100);",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE;",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;",
+                    "ALTER TABLE firms ADD COLUMN IF NOT EXISTS scheduled_permanent_delete_at TIMESTAMP;",
                 ]
                 for stmt in statements:
                     try:
@@ -51,6 +61,21 @@ def apply_schema_migrations():
                     conn.execute(text("ALTER TABLE users ADD COLUMN is_email_verified BOOLEAN DEFAULT 0;"))
                 if "is_phone_verified" not in existing_cols:
                     conn.execute(text("ALTER TABLE users ADD COLUMN is_phone_verified BOOLEAN DEFAULT 0;"))
+                if "is_deleted" not in existing_cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN is_deleted BOOLEAN DEFAULT 0;"))
+                if "deleted_at" not in existing_cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN deleted_at DATETIME;"))
+                if "scheduled_permanent_delete_at" not in existing_cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN scheduled_permanent_delete_at DATETIME;"))
+
+                f_result = conn.execute(text("PRAGMA table_info(firms);")).fetchall()
+                f_existing_cols = [row[1] for row in f_result]
+                if "is_deleted" not in f_existing_cols:
+                    conn.execute(text("ALTER TABLE firms ADD COLUMN is_deleted BOOLEAN DEFAULT 0;"))
+                if "deleted_at" not in f_existing_cols:
+                    conn.execute(text("ALTER TABLE firms ADD COLUMN deleted_at DATETIME;"))
+                if "scheduled_permanent_delete_at" not in f_existing_cols:
+                    conn.execute(text("ALTER TABLE firms ADD COLUMN scheduled_permanent_delete_at DATETIME;"))
                 conn.commit()
     except Exception as e:
         print(f"Schema migration note: {e}")
@@ -74,6 +99,11 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     docs_url=f"{settings.API_V1_STR}/docs",
 )
+
+# Static Uploads directory mount
+upload_dir = Path("backend/uploads")
+upload_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(upload_dir)), name="uploads")
 
 # CORS configuration
 app.add_middleware(

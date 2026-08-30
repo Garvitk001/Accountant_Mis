@@ -219,12 +219,31 @@ export const authApi = {
       console.warn('Logout notification error:', err);
     }
   },
+  sendDeleteAccountOtp: async () => {
+    const res = await apiClient.post<OTPResponseData>('/auth/delete-account/send-otp');
+    return res.data;
+  },
+  verifyAndDeleteAccount: async (otp: string) => {
+    const res = await apiClient.post<{ status: string; message: string; scheduled_permanent_delete_at: string }>(
+      '/auth/delete-account/verify',
+      { otp }
+    );
+    return res.data;
+  },
   getAuditLogs: async () => {
     const res = await apiClient.get<AuditLogItem[]>('/auth/audit-logs');
     return res.data;
   },
   updateProfile: async (data: Partial<User>) => {
     const res = await apiClient.put<User>('/users/profile', data);
+    return res.data;
+  },
+  uploadProfilePicture: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<User>('/users/profile-picture', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
     return res.data;
   },
   changePassword: async (currentPassword: string, newPassword: string) => {
@@ -288,6 +307,19 @@ export const authApi = {
     const res = await apiClient.get<ActivityLogItem[]>('/users/audit-trail', { params });
     return res.data;
   },
+};
+
+// Users alias export
+export const usersApi = {
+  uploadProfilePicture: authApi.uploadProfilePicture,
+  updateProfile: authApi.updateProfile,
+  changePassword: authApi.changePassword,
+  getUsers: authApi.getUsers,
+  getTeamStats: authApi.getTeamStats,
+  createTeamMember: authApi.createTeamMember,
+  updateTeamMember: authApi.updateTeamMember,
+  getUserTasks: authApi.getUserTasks,
+  getAuditTrail: authApi.getAuditTrail,
 };
 
 // Clients

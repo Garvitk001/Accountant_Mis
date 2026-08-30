@@ -62,7 +62,7 @@ export const Sidebar: React.FC<Props> = ({ currentTab, onTabChange, onOpenRecurr
       {/* Main Navigation */}
       <div className="p-4 flex-1 space-y-1.5 overflow-y-auto">
         <div className="px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
-          {isAdmin ? 'Partner Workspace' : 'Associate Workspace'}
+          {isAdmin ? 'Manager Workspace' : 'Team Member Workspace'}
         </div>
 
         {navItems.map((item) => {
@@ -88,10 +88,9 @@ export const Sidebar: React.FC<Props> = ({ currentTab, onTabChange, onOpenRecurr
             <div className="pt-6 px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
               Automation Engine
             </div>
-
             <button
               onClick={onOpenRecurringModal}
-              className="w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 transition-all group shadow-xs"
+              className="w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 transition-all group shadow-xs cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <CalendarSync className="w-5 h-5 text-indigo-600 group-hover:rotate-45 transition-transform" />
@@ -103,29 +102,26 @@ export const Sidebar: React.FC<Props> = ({ currentTab, onTabChange, onOpenRecurr
             </button>
           </>
         )}
+
+        <div className="pt-4 border-t border-slate-200/80 mt-4 space-y-1">
+          <button
+            onClick={() => onTabChange('settings')}
+            className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${currentTab === 'settings'
+                ? 'bg-brand-50 text-brand-700 border border-brand-200/80 shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+              }`}
+          >
+            <SettingsIcon className={`w-5 h-5 ${currentTab === 'settings' ? 'text-brand-600' : 'text-slate-500'}`} />
+            <span>{isAdmin ? 'Practice Settings' : 'My Settings'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* User Info & Footer */}
-      <div className="p-4 border-t border-slate-100 bg-slate-50/80 space-y-2.5">
-        {/* Practice Settings Button */}
-        <button
-          onClick={() => onTabChange('settings')}
-          className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all ${
-            currentTab === 'settings'
-              ? 'bg-brand-50 text-brand-700 border border-brand-200 shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <SettingsIcon className={`w-4 h-4 ${currentTab === 'settings' ? 'text-brand-600' : 'text-slate-500'}`} />
-          <span>{isAdmin ? 'Practice Settings' : 'My Settings'}</span>
-        </button>
-
-        <div className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200 shadow-2xs">
-          <div
-            onClick={() => onTabChange('settings')}
-            className="flex items-center gap-3 overflow-hidden cursor-pointer flex-1"
-          >
-            <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800 font-extrabold text-sm shrink-0 overflow-hidden">
+      {/* User Profile & Role Footer */}
+      <div className="p-4 border-t border-slate-200/80 bg-slate-50/50">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3 overflow-hidden">
+            <div className="w-10 h-10 rounded-xl bg-brand-700 flex items-center justify-center text-white font-bold text-sm shrink-0 overflow-hidden shadow-xs">
               {user?.avatar_url ? (
                 <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
               ) : (
@@ -139,11 +135,11 @@ export const Sidebar: React.FC<Props> = ({ currentTab, onTabChange, onOpenRecurr
               <div className="flex items-center gap-1 mt-0.5">
                 {isAdmin ? (
                   <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                    <Shield className="w-3.5 h-3.5 text-amber-600" /> Admin / Lead Accountant
+                    <Shield className="w-3.5 h-3.5 text-amber-600" /> Practice Manager
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                    <UserCheck className="w-3.5 h-3.5 text-blue-600" /> Staff Associate
+                    <UserCheck className="w-3.5 h-3.5 text-blue-600" /> Team Member
                   </span>
                 )}
               </div>

@@ -391,7 +391,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                 onClick={() => handleQuickLogin('admin@camis.in', '+91 98200 12345', 'admin123')}
                 className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-left transition-colors cursor-pointer"
               >
-                <p className="text-[11px] font-black leading-tight">Admin Partner</p>
+                <p className="text-[11px] font-black leading-tight">Practice Manager</p>
                 <p className="text-[10px] text-amber-800 font-mono truncate">admin@camis.in</p>
               </button>
 
@@ -400,7 +400,7 @@ export const Login: React.FC<LoginProps> = ({ onBack, onSwitchToRegister }) => {
                 onClick={() => handleQuickLogin('priya@camis.in', '+91 98110 54321', 'staff123')}
                 className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-left transition-colors cursor-pointer"
               >
-                <p className="text-[11px] font-black leading-tight">Staff Associate</p>
+                <p className="text-[11px] font-black leading-tight">Team Member</p>
                 <p className="text-[10px] text-blue-800 font-mono truncate">priya@camis.in</p>
               </button>
             </div>

@@ -35,6 +35,14 @@ def list_users(db: Session = Depends(get_db), current_user: User = Depends(get_c
     users = query.order_by(User.full_name.asc()).all()
     return users
 
+import os
+import shutil
+import uuid
+from pathlib import Path
+from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
+
+AVATARS_DIR = Path("backend/uploads/avatars")
+
 @router.put("/profile", response_model=UserOut)
 def update_profile(
     profile_in: UserProfileUpdate,
@@ -45,6 +53,29 @@ def update_profile(
     for field, value in update_data.items():
         setattr(current_user, field, value)
 
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+@router.post("/profile-picture", response_model=UserOut)
+async def upload_profile_picture(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in [".jpg", ".jpeg", ".png", ".webp", ".svg"]:
+        raise HTTPException(status_code=400, detail="Invalid image format. Supported formats: JPG, PNG, WEBP, SVG.")
+
+    new_filename = f"avatar_{current_user.id}_{uuid.uuid4().hex[:8]}{ext}"
+    dest_path = AVATARS_DIR / new_filename
+
+    with open(dest_path, "wb") as f_out:
+        shutil.copyfileobj(file.file, f_out)
+
+    avatar_relative_url = f"/uploads/avatars/{new_filename}"
+    current_user.avatar_url = avatar_relative_url
     db.commit()
     db.refresh(current_user)
     return current_user

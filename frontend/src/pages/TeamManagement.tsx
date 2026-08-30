@@ -270,17 +270,17 @@ export const TeamManagement: React.FC = () => {
                         <h4 className="text-base font-extrabold text-slate-900 truncate">{member.full_name}</h4>
                         {member.role === 'admin' ? (
                           <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 shrink-0">
-                            <Shield className="w-3.5 h-3.5 text-amber-600" /> Admin
+                            <Shield className="w-3.5 h-3.5 text-amber-600" /> Manager
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 shrink-0">
-                            <UserCheck className="w-3.5 h-3.5 text-blue-600" /> Staff
+                            <UserCheck className="w-3.5 h-3.5 text-blue-600" /> Team Member
                           </span>
                         )}
                       </div>
 
                       <p className="text-xs text-brand-700 font-bold truncate mt-0.5">
-                        {member.designation || (member.role === 'admin' ? 'Principal Accountant' : 'Tax Associate')}
+                        {member.designation || (member.role === 'admin' ? 'Practice Manager' : 'Team Member')}
                       </p>
                     </div>
                   </div>
@@ -457,8 +457,8 @@ export const TeamManagement: React.FC = () => {
                     onChange={(e) => setEditRole(e.target.value as any)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-brand-500 font-bold"
                   >
-                    <option value="staff">Staff Associate (Preparation & Review)</option>
-                    <option value="admin">Admin / Lead Accountant (Full Control & Sign-off)</option>
+                    <option value="staff">Team Member (Preparation & Filing Processing)</option>
+                    <option value="admin">Manager / Lead Accountant (Full Control & Final Sign-off)</option>
                   </select>
                 </div>
               </div>
@@ -681,8 +681,8 @@ export const TeamManagement: React.FC = () => {
                     onChange={(e) => setRole(e.target.value as 'admin' | 'staff')}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white font-bold"
                   >
-                    <option value="staff">Staff Associate (Prepares Returns & Filings)</option>
-                    <option value="admin">Admin / Partner (Full Review & Final Approval)</option>
+                    <option value="staff">Team Member (Prepares Returns & Filings)</option>
+                    <option value="admin">Manager (Full Review & Final Approval)</option>
                   </select>
                 </div>
               </div>

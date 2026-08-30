@@ -383,7 +383,7 @@ export const TaskModal: React.FC<Props> = ({
 
             <div>
               <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-800 mb-2">
-                Assigned Staff Associate
+                Assigned Team Member
               </label>
               <select
                 value={assignedUserId}
@@ -393,14 +393,14 @@ export const TaskModal: React.FC<Props> = ({
                 <option value="">Unassigned</option>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.role})
+                    {u.full_name} ({u.role === 'admin' ? 'Manager' : 'Team Member'})
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          {/* Status */}
+          {/* Filing Stage / Status with Guardrail */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-sm font-extrabold uppercase tracking-wider text-slate-800">
@@ -408,7 +408,7 @@ export const TaskModal: React.FC<Props> = ({
               </label>
               {!isAdmin && (
                 <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 flex items-center gap-1">
-                  <Lock className="w-3 h-3 text-amber-600" /> Admin Sign-off Required for Completion
+                  <Lock className="w-3 h-3 text-amber-600" /> Manager Sign-off Required for Completion
                 </span>
               )}
             </div>
@@ -417,7 +417,7 @@ export const TaskModal: React.FC<Props> = ({
               onChange={(e) => {
                 const nextStatus = e.target.value as TaskStatus;
                 if (nextStatus === 'filed_done' && !isAdmin) {
-                  setError('Only Admin / Practice Lead can finalize tasks to Filed/Done stage. Please select Under Review.');
+                  setError('Only Practice Manager can finalize tasks to Filed/Done stage. Please select Under Review.');
                   return;
                 }
                 setError(null);
@@ -427,9 +427,9 @@ export const TaskModal: React.FC<Props> = ({
             >
               <option value="pending_documents">⏳ Pending Documents</option>
               <option value="in_progress">⚡ In Progress</option>
-              <option value="review">🔍 Under Review (Ready for Partner Sign-off)</option>
+              <option value="review">🔍 Under Review (Ready for Manager Sign-off)</option>
               <option value="filed_done" disabled={!isAdmin}>
-                {isAdmin ? '✅ Filed / Done (Partner Approval)' : '🔒 Filed / Done (Admin Only)'}
+                {isAdmin ? '✅ Filed / Done (Manager Approval)' : '🔒 Filed / Done (Manager Only)'}
               </option>
             </select>
           </div>

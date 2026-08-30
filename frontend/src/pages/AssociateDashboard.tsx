@@ -154,7 +154,7 @@ export const AssociateDashboard: React.FC<Props> = ({
         <StatCard
           title="Submitted for Review"
           value={inReviewCount}
-          subtitle="Waiting for Admin / Lead verification"
+          subtitle="Waiting for Manager Verification"
           icon={Eye}
           variant="amber"
           badge="IN CHECKING"
@@ -163,7 +163,7 @@ export const AssociateDashboard: React.FC<Props> = ({
         <StatCard
           title="Approved & Completed"
           value={completedCount}
-          subtitle="Finalized by Practice Admin"
+          subtitle="Finalized by Practice Manager"
           icon={CheckCircle2}
           variant="emerald"
           badge="APPROVED"
@@ -178,7 +178,7 @@ export const AssociateDashboard: React.FC<Props> = ({
           <div>
             <strong className="text-blue-950 font-bold text-base block">Statutory Workflow & Review Guardrail</strong>
             <span className="text-blue-800 font-medium">
-              As a Staff Associate, you can move tasks through <strong>Pending Docs</strong> and <strong>In Progress</strong>, and then submit them as <strong>Under Review (Checking)</strong>. The Practice Admin / Lead Accountant conducts final verification and completes the filing.
+              As a Practice Team Member, you can move tasks through <strong>Pending Docs</strong> and <strong>In Progress</strong>, and then submit them as <strong>Under Review (Checking)</strong>. The Practice Manager conducts final verification and completes the filing.
             </span>
           </div>
         </div>

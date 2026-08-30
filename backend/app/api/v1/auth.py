@@ -41,6 +41,8 @@ from app.services.email_service import (
     send_verification_email,
     send_otp_email,
     dispatch_sms_otp,
+    send_account_deletion_scheduled_email,
+    send_account_restored_email,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -285,6 +287,43 @@ def send_email_verification_otp(
         expires_in_seconds=45,
     )
 
+def handle_soft_delete_recovery(user: User, db: Session, request: Request):
+    """
+    Checks if account is soft-deleted. If within 15-day recovery window, restores account and practice firm.
+    If 15 days exceeded, permanently denies login.
+    """
+    if not getattr(user, "is_deleted", False):
+        return
+
+    now = datetime.now(timezone.utc)
+    scheduled_at = user.scheduled_permanent_delete_at
+    if scheduled_at and scheduled_at.tzinfo is None:
+        scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+
+    if scheduled_at and now <= scheduled_at:
+        # Restore user and practice firm
+        user.is_deleted = False
+        user.deleted_at = None
+        user.scheduled_permanent_delete_at = None
+        if user.firm and getattr(user.firm, "is_deleted", False):
+            user.firm.is_deleted = False
+            user.firm.deleted_at = None
+            user.firm.scheduled_permanent_delete_at = None
+        db.commit()
+
+        # Send recovery confirmation email
+        send_account_restored_email(user.email, user.full_name)
+        log_security_event(
+            db, "ACCOUNT_AUTO_RECOVERED",
+            f"User {user.full_name} ({user.email}) logged in within 15-day grace period. Account & Practice Firm restored successfully.",
+            user_id=user.id, request=request
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This practice firm and account were permanently deleted after the 15-day recovery period."
+        )
+
 # 1. Email + Password Login (Argon2 Hashed Verification)
 @router.post("/login", response_model=AuthResponse)
 def login(login_data: UserLogin, request: Request, db: Session = Depends(get_db)):
@@ -298,6 +337,10 @@ def login(login_data: UserLogin, request: Request, db: Session = Depends(get_db)
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Check 15-day soft delete recovery
+    handle_soft_delete_recovery(user, db, request)
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -341,6 +384,10 @@ def login_with_phone(req: PhoneLoginRequest, request: Request, db: Session = Dep
             detail="Invalid phone number or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Check 15-day soft delete recovery
+    handle_soft_delete_recovery(user, db, request)
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -600,11 +647,14 @@ def verify_otp(req: OTPVerifyRequest, request: Request, db: Session = Depends(ge
         )
 
     # Success: mark OTP as used
-    otp_record.is_used = True
-    db.commit()
-
     user = db.query(User).filter(User.id == otp_record.user_id).first()
-    if not user or not user.is_active:
+    if not user:
+        raise HTTPException(status_code=404, detail="User account not found.")
+
+    # Check 15-day soft delete recovery
+    handle_soft_delete_recovery(user, db, request)
+
+    if not user.is_active:
         raise HTTPException(status_code=403, detail="User account inactive.")
 
     access_token = create_access_token(subject=user.id, role=user.role.value)
@@ -788,3 +838,131 @@ def logout_endpoint(
         db, "LOGOUT", f"User {current_user.full_name} ({current_user.role.value.upper()}) logged out of {firm_name}", user_id=current_user.id, request=request
     )
     return {"status": "success", "message": "Successfully logged out and session audit recorded."}
+
+# 9. Send OTP for Firm & Account Deletion Request
+@router.post("/delete-account/send-otp", response_model=OTPResponse)
+def send_delete_account_otp(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    clean_email = current_user.email.lower().strip()
+    otp_code = generate_secure_otp()
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=120)
+
+    # Invalidate previous unspent delete OTPs
+    db.query(UserOTP).filter(
+        UserOTP.identifier == clean_email,
+        UserOTP.user_id == current_user.id,
+        UserOTP.is_used == False
+    ).update({"is_used": True})
+
+    otp_record = UserOTP(
+        identifier=clean_email,
+        user_id=current_user.id,
+        otp_code=otp_code,
+        hashed_otp=get_password_hash(otp_code),
+        expires_at=expires_at,
+        is_used=False,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    firm_name = current_user.firm.name if current_user.firm else "Tax & Audit Practice"
+    send_otp_email(clean_email, current_user.full_name, otp_code, "Firm & Account Deletion Authorization")
+
+    log_security_event(
+        db, "ACCOUNT_DELETION_OTP_REQUESTED", f"Account deletion OTP requested for {clean_email}", user_id=current_user.id, request=request
+    )
+
+    return OTPResponse(
+        identifier=clean_email,
+        message=f"6-digit deletion authorization code sent to {clean_email}. Valid for 45 seconds.",
+        expires_in_seconds=45,
+    )
+
+# 10. Verify OTP and Execute 15-Day Soft Deletion
+@router.post("/delete-account/verify")
+def verify_and_delete_account(
+    req: OTPVerifyRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    clean_email = current_user.email.lower().strip()
+    submitted_otp = req.otp.strip()
+    now = datetime.now(timezone.utc)
+
+    otp_record = (
+        db.query(UserOTP)
+        .filter(
+            UserOTP.identifier == clean_email,
+            UserOTP.user_id == current_user.id,
+            UserOTP.is_used == False,
+        )
+        .order_by(desc(UserOTP.created_at))
+        .first()
+    )
+
+    if not otp_record:
+        raise HTTPException(status_code=400, detail="No active deletion OTP found. Please request a new code.")
+
+    rec_exp = otp_record.expires_at
+    if rec_exp.tzinfo is None:
+        rec_exp = rec_exp.replace(tzinfo=timezone.utc)
+
+    if now > rec_exp:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="Deletion authorization code has expired. Please request a fresh OTP.")
+
+    if otp_record.attempts >= 4:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="Maximum attempts exceeded. Request a new OTP.")
+
+    if otp_record.otp_code != submitted_otp and not verify_password(submitted_otp, otp_record.hashed_otp or ""):
+        otp_record.attempts += 1
+        db.commit()
+        remaining = 4 - otp_record.attempts
+        raise HTTPException(status_code=400, detail=f"Invalid OTP code. {remaining} attempt(s) remaining.")
+
+    otp_record.is_used = True
+
+    # 15-Day Soft Deletion
+    scheduled_purge = now + timedelta(days=15)
+    deadline_str = scheduled_purge.strftime("%d %B %Y at %I:%M %p UTC")
+
+    current_user.is_deleted = True
+    current_user.deleted_at = now
+    current_user.scheduled_permanent_delete_at = scheduled_purge
+
+    # If Admin / Practice Manager: also soft-delete firm and staff
+    if current_user.role == UserRole.ADMIN and current_user.firm:
+        current_user.firm.is_deleted = True
+        current_user.firm.deleted_at = now
+        current_user.firm.scheduled_permanent_delete_at = scheduled_purge
+
+        db.query(User).filter(User.firm_id == current_user.firm.id).update({
+            "is_deleted": True,
+            "deleted_at": now,
+            "scheduled_permanent_delete_at": scheduled_purge,
+        })
+
+    db.commit()
+
+    # Dispatched 15-day warning email
+    send_account_deletion_scheduled_email(current_user.email, current_user.full_name, deadline_str)
+
+    firm_name = current_user.firm.name if current_user.firm else "Practice Firm"
+    log_security_event(
+        db, "ACCOUNT_TEMPORARY_DELETED",
+        f"Practice Firm '{firm_name}' and user '{current_user.email}' temporarily deleted. 15-day recovery window active until {deadline_str}.",
+        user_id=current_user.id, request=request
+    )
+
+    return {
+        "status": "success",
+        "message": f"Your account and practice firm have been temporarily deleted. You can restore your account simply by signing in within the next 15 days (before {deadline_str}).",
+        "scheduled_permanent_delete_at": scheduled_purge.isoformat(),
+    }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   User as UserIcon,
   Lock,
@@ -20,10 +20,15 @@ import {
   Smartphone,
   ShieldCheck,
   FileCheck2,
+  Camera,
+  Upload,
+  Trash2,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../services/api';
+import { authApi, usersApi } from '../services/api';
 import { EmailVerificationModal } from '../components/modals/EmailVerificationModal';
+import { DeleteAccountModal } from '../components/modals/DeleteAccountModal';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
@@ -35,22 +40,28 @@ const PRESET_AVATARS = [
 ];
 
 export const Settings: React.FC = () => {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, updateUser } = useAuth();
 
   // Active Settings Tab
   const [activeTab, setActiveTab] = useState<'profile' | 'firm' | 'security' | 'notifications'>('profile');
 
+  // Modals
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
   // Profile Form State
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [email] = useState(user?.email || '');
-  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [phone, setPhone] = useState(user?.phone || '+91 98200 12345');
   const [city, setCity] = useState(user?.city || 'Mumbai Office');
-  const [designation, setDesignation] = useState(user?.designation || (isAdmin ? 'Principal Accountant & Practice Lead' : 'Senior Tax Associate'));
+  const [designation, setDesignation] = useState(user?.designation || (isAdmin ? 'Practice Manager & Lead Partner' : 'Senior Team Member'));
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [bio, setBio] = useState(
     user?.bio ||
-      'Senior Accounting & Tax Consultant specializing in GST Compliance, Direct Tax computations, Bookkeeping & Financial Reporting.'
+      'Accounting & Tax Consultant specializing in GST Compliance, Direct Tax computations, Bookkeeping & Financial Reporting.'
   );
   const [membershipNo, setMembershipNo] = useState(isAdmin ? 'Reg / Ref: 412980' : 'Reg / Ref: 584910');
 
@@ -84,6 +95,24 @@ export const Settings: React.FC = () => {
 
   const [firmSuccess, setFirmSuccess] = useState<string | null>(null);
 
+  const handleAvatarFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingAvatar(true);
+    setProfileSuccess(null);
+    setProfileError(null);
+    try {
+      const updated = await usersApi.uploadProfilePicture(file);
+      setAvatarUrl(updated.avatar_url || '');
+      updateUser(updated);
+      setProfileSuccess('Profile photo uploaded and saved successfully!');
+    } catch (err: any) {
+      setProfileError(err.response?.data?.detail || 'Failed to upload profile photo.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSavingProfile(true);
@@ -100,7 +129,7 @@ export const Settings: React.FC = () => {
         bio: bio.trim() || undefined,
       });
 
-      localStorage.setItem('user', JSON.stringify(updated));
+      updateUser(updated);
       setProfileSuccess('Profile & Professional details saved successfully!');
     } catch (err: any) {
       setProfileError(err.response?.data?.detail || 'Failed to update profile');
@@ -135,7 +164,7 @@ export const Settings: React.FC = () => {
 
   const handleSaveFirmDetails = (e: React.FormEvent) => {
     e.preventDefault();
-    setFirmSuccess('Firm profile & ICAI practice details saved successfully!');
+    setFirmSuccess('Firm profile & practice details saved successfully!');
     setTimeout(() => setFirmSuccess(null), 4000);
   };
 
@@ -144,16 +173,37 @@ export const Settings: React.FC = () => {
       {/* Hero Profile Overview Card */}
       <div className="bg-white rounded-3xl border border-slate-200/90 p-7 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
         {/* Left: Giant Avatar + Info */}
-        <div className="flex items-center gap-6 flex-1">
+        <div className="flex items-center gap-6 flex-1 flex-wrap sm:flex-nowrap">
           <div className="relative group shrink-0">
-            <div className="w-24 h-24 rounded-3xl bg-gradient-to-tr from-brand-600 to-indigo-600 border-4 border-white shadow-xl flex items-center justify-center text-white font-black text-3xl overflow-hidden">
+            <div className="w-24 h-24 rounded-3xl bg-gradient-to-tr from-brand-600 to-indigo-600 border-4 border-white shadow-xl flex items-center justify-center text-white font-black text-3xl overflow-hidden relative">
               {avatarUrl ? (
                 <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 fullName.charAt(0) || 'U'
               )}
+
+              {/* Upload Overlay Button */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingAvatar}
+                className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold cursor-pointer"
+                title="Change Photo"
+              >
+                <Camera className="w-5 h-5 mb-0.5" />
+                <span>Upload</span>
+              </button>
             </div>
-            <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-500 border-3 border-white flex items-center justify-center text-white" title="Active & Verified">
+
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleAvatarFileUpload}
+              accept="image/png, image/jpeg, image/webp, image/svg+xml"
+              className="hidden"
+            />
+
+            <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-500 border-3 border-white flex items-center justify-center text-white" title="Active Profile">
               <Check className="w-3.5 h-3.5 stroke-[3]" />
             </span>
           </div>
@@ -166,18 +216,30 @@ export const Settings: React.FC = () => {
               {isAdmin ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 shadow-2xs">
                   <Shield className="w-4 h-4 text-amber-600" />
-                  Practice Lead / Admin
+                  Practice Manager
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-800 bg-blue-50 px-3 py-1 rounded-full border border-blue-200 shadow-2xs">
                   <Briefcase className="w-4 h-4 text-blue-600" />
-                  Tax Staff Associate
+                  Practice Team Member
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 text-xs font-mono font-extrabold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-full border border-brand-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
-                OTP 2FA Active
-              </span>
+
+              {user?.is_email_verified ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 shadow-2xs">
+                  <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
+                  Verified ✓
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEmailModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 px-3 py-1 rounded-full border border-amber-300 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Verify Email ➔</span>
+                </button>
+              )}
             </div>
 
             <p className="text-sm text-brand-700 font-bold">
@@ -204,8 +266,8 @@ export const Settings: React.FC = () => {
         {/* Right: Quick Action Chip */}
         <div className="bg-slate-50 border border-slate-200/90 p-4 rounded-2xl text-xs space-y-1.5 min-w-[220px] shrink-0 font-mono">
           <div className="flex justify-between text-slate-500">
-            <span>Security Status:</span>
-            <span className="text-emerald-700 font-bold">100% Secure</span>
+            <span>Role Access:</span>
+            <span className="text-slate-900 font-bold">{isAdmin ? 'Practice Manager' : 'Team Member'}</span>
           </div>
           <div className="flex justify-between text-slate-500">
             <span>Session Auth:</span>
@@ -306,9 +368,20 @@ export const Settings: React.FC = () => {
 
           {/* Profile Avatar Selection Row */}
           <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-4">
-            <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-800">
-              Profile Photo / Custom Avatar
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-extrabold uppercase tracking-wider text-slate-800">
+                Profile Photo / Custom Avatar
+              </label>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingAvatar}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-800 text-xs font-black transition-all cursor-pointer"
+              >
+                {isUploadingAvatar ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-brand-600" />}
+                <span>{isUploadingAvatar ? 'Uploading...' : 'Upload Photo from Device'}</span>
+              </button>
+            </div>
 
             <div className="flex items-center gap-6 flex-wrap">
               <div className="w-20 h-20 rounded-2xl bg-slate-200 border-2 border-brand-500 flex items-center justify-center text-slate-800 font-black text-2xl shrink-0 overflow-hidden shadow-md">
@@ -799,10 +872,54 @@ export const Settings: React.FC = () => {
         </div>
       )}
 
+      {/* Danger Zone: Practice Firm & Account Deletion */}
+      <div className="bg-white rounded-3xl border border-rose-200 p-7 sm:p-8 space-y-5 shadow-sm">
+        <div className="flex items-center justify-between border-b border-rose-100 pb-4 flex-wrap gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900">
+                {isAdmin ? 'Delete Practice Firm & Manager Account' : 'Delete User Account'}
+              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                15-Day Temporary Deletion Grace Period with Automatic Recovery on Login
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsDeleteModalOpen(true)}
+            className="px-5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-black transition-all cursor-pointer shadow-2xs flex items-center gap-2"
+          >
+            <Trash2 className="w-4 h-4 text-rose-600" />
+            <span>{isAdmin ? 'Delete Practice Firm...' : 'Delete My Account...'}</span>
+          </button>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-rose-50/50 border border-rose-100 text-xs text-rose-800 space-y-1.5 leading-relaxed font-medium">
+          <p>
+            <strong>How deletion works:</strong> When you delete your account, it is placed into a <strong>temporary 15-day archived recovery state</strong> after OTP verification.
+          </p>
+          <ul className="space-y-1 list-disc list-inside">
+            <li>If you sign in anytime within 15 days, your account and practice records are <strong>instantly restored</strong>.</li>
+            <li>If no login occurs within 15 days, all practice folders, client GSTINs, and compliance records are permanently purged.</li>
+          </ul>
+        </div>
+      </div>
+
       {/* In-app Email Verification Modal */}
       <EmailVerificationModal
         isOpen={isEmailModalOpen}
         onClose={() => setIsEmailModalOpen(false)}
+      />
+
+      {/* 15-Day Deletion Authorization Modal */}
+      <DeleteAccountModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
       />
     </div>
   );
