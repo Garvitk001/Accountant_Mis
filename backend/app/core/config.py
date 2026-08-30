@@ -9,6 +9,14 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     DATABASE_URL: str = "sqlite:///./accountant_mis.db"
 
+    # SMTP Mail Dispatch Settings
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = "mis.system.alerts@gmail.com"
+    SMTP_PASSWORD: str = ""
+    EMAILS_FROM_EMAIL: str = "mis.system.alerts@gmail.com"
+    EMAILS_FROM_NAME: str = "Tax & Audit MIS"
+
     class Config:
         case_sensitive = True
         env_file = ".env"
